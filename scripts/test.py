@@ -6,7 +6,7 @@ import tempfile
 from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
-SUITES=('test_workflow_fixes.py','test_foundation.py','test_api.py','test_enhancements.py','test_fresh_db.py','test_migration.py','test_frontend.py','test_scanner.py','test_detail_actions.py','test_gt_input_preparation.py','test_decision_contract.py','test_standard_required_conditions.py','test_release_evidence.py','test_release_review_workflow.py','test_holding_research.py','test_plan_research.py','test_plan_p02.py','test_hk_provider_buckets.py','test_runtime_ops.py','test_gt_rating_basis_registry.py','test_rating_parity.py','test_rating_engine.py')
+SUITES=('test_workflow_fixes.py','test_foundation.py','test_api.py','test_enhancements.py','test_fresh_db.py','test_migration.py','test_frontend.py','test_scanner.py','test_detail_actions.py','test_gt_input_preparation.py','test_decision_contract.py','test_standard_required_conditions.py','test_release_evidence.py','test_release_review_workflow.py','test_holding_research.py','test_plan_research.py','test_plan_p02.py','test_hk_provider_buckets.py','test_runtime_ops.py','test_gt_rating_basis_registry.py','test_rating_parity.py','test_rating_engine.py','test_gt_doubtful_brief.py')
 
 def main():
     for suite in SUITES:
