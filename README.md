@@ -62,8 +62,11 @@ venv/bin/python scripts/serve.py
 ### 3. 运行测试与规范校验
 
 ```bash
-# 运行 18 套离线隔离应用测试（不触碰生产数据与外部网络）
+# 运行 20 套离线隔离应用测试（不触碰生产数据与外部网络）
 venv/bin/python scripts/test.py
+
+# 扩展离线回归：合成输入、临时数据目录，完整入口限时 60 秒
+venv/bin/python scripts/test_extended.py
 
 # 校验 OpenSpec 规范
 openspec validate --all --strict
@@ -71,6 +74,8 @@ openspec validate --all --strict
 # 检查线上健康状态
 curl -fsS http://127.0.0.1:8000/api/health
 ```
+
+测试分类、逐文件实测结果和历史脚本处置见 [测试与脚本盘点](docs/TEST_AND_SCRIPT_INVENTORY.md)。
 
 ### 4. 数据备份与恢复
 
