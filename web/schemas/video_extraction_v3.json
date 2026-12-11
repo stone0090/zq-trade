@@ -1,0 +1,630 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "local-video-extraction-v3",
+  "type": "object",
+  "required": [
+    "valuable_views",
+    "gt_candidates",
+    "unresolved_terms",
+    "processing_errors",
+    "software_proposals"
+  ],
+  "properties": {
+    "valuable_views": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source_lines",
+          "frame_ids",
+          "source_context",
+          "condition_or_exception",
+          "claim",
+          "evidence_kind",
+          "exact_source_quotes",
+          "applicable_mode",
+          "speaker_identity",
+          "review_status",
+          "quote_bindings",
+          "conditions",
+          "review_questions",
+          "claim_kind",
+          "execution_action"
+        ],
+        "properties": {
+          "source_lines": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "frame_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "source_context": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "condition_or_exception": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "claim": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_kind": {
+            "enum": [
+              "explicit_utterance",
+              "visual_observation",
+              "model_interpretation"
+            ]
+          },
+          "exact_source_quotes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "applicable_mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "speaker_identity": {
+            "const": "unknown"
+          },
+          "review_status": {
+            "const": "pending"
+          },
+          "quote_bindings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "source_line",
+                "quote"
+              ],
+              "properties": {
+                "source_line": {
+                  "type": "integer"
+                },
+                "quote": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "statement",
+                "state",
+                "quote_bindings",
+                "frame_ids"
+              ],
+              "properties": {
+                "statement": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "state": {
+                  "enum": [
+                    "observed",
+                    "pending",
+                    "hypothetical",
+                    "retrospective",
+                    "unknown"
+                  ]
+                },
+                "quote_bindings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "source_line",
+                      "quote"
+                    ],
+                    "properties": {
+                      "source_line": {
+                        "type": "integer"
+                      },
+                      "quote": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                },
+                "frame_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          },
+          "review_questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "claim_kind": {
+            "enum": [
+              "observation",
+              "rule",
+              "execution_action"
+            ]
+          },
+          "execution_action": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "actor",
+                  "action",
+                  "trigger",
+                  "quote_bindings"
+                ],
+                "properties": {
+                  "actor": {
+                    "enum": [
+                      "human",
+                      "broker_order",
+                      "unknown"
+                    ]
+                  },
+                  "action": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "trigger": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "quote_bindings": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "source_line",
+                        "quote"
+                      ],
+                      "properties": {
+                        "source_line": {
+                          "type": "integer"
+                        },
+                        "quote": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "properties": {
+                  "claim_kind": {
+                    "const": "execution_action"
+                  },
+                  "execution_action": {
+                    "type": "object"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "claim_kind": {
+                    "enum": [
+                      "observation",
+                      "rule"
+                    ]
+                  },
+                  "execution_action": {
+                    "type": "null"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "gt_candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source_lines",
+          "frame_ids",
+          "source_context",
+          "condition_or_exception",
+          "utterance_role",
+          "possible_verdict",
+          "teacher_reason_candidate",
+          "trigger_condition",
+          "preplanned_anchor",
+          "decision_direction",
+          "symbol",
+          "timeframe",
+          "timeframe_evidence",
+          "decision_cutoff",
+          "market_alignment",
+          "episode_group",
+          "answer_isolation_verified",
+          "qualified_gt",
+          "missing_evidence",
+          "quote_bindings",
+          "conditions",
+          "review_questions",
+          "exact_source_quotes",
+          "verdict_status",
+          "action_state"
+        ],
+        "properties": {
+          "source_lines": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "frame_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "source_context": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "condition_or_exception": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "utterance_role": {
+            "enum": [
+              "actual_verdict",
+              "conditional_plan",
+              "general_rule",
+              "hypothetical_example",
+              "student_quote",
+              "unknown"
+            ]
+          },
+          "possible_verdict": {
+            "enum": [
+              "allow",
+              "reject",
+              "wait",
+              "attention_only",
+              "unknown"
+            ]
+          },
+          "teacher_reason_candidate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trigger_condition": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "preplanned_anchor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decision_direction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "symbol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timeframe": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timeframe_evidence": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "quote",
+                  "source_lines",
+                  "frame_ids",
+                  "quote_bindings",
+                  "quote_kind"
+                ],
+                "properties": {
+                  "quote": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "source_lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "frame_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "quote_bindings": {
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "required": [
+                        "source_line",
+                        "quote"
+                      ],
+                      "properties": {
+                        "source_line": {
+                          "type": "integer"
+                        },
+                        "quote": {
+                          "type": "string",
+                          "minLength": 1
+                        }
+                      }
+                    }
+                  },
+                  "quote_kind": {
+                    "enum": [
+                      "asr_quote",
+                      "visual_label"
+                    ]
+                  }
+                }
+              }
+            ]
+          },
+          "decision_cutoff": {
+            "type": "null"
+          },
+          "market_alignment": {
+            "type": "null"
+          },
+          "episode_group": {
+            "type": "null"
+          },
+          "answer_isolation_verified": {
+            "const": false
+          },
+          "qualified_gt": {
+            "const": false
+          },
+          "missing_evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exact_source_quotes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "quote_bindings": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "source_line",
+                "quote"
+              ],
+              "properties": {
+                "source_line": {
+                  "type": "integer"
+                },
+                "quote": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "minItems": 1
+          },
+          "conditions": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "required": [
+                "statement",
+                "state",
+                "quote_bindings",
+                "frame_ids"
+              ],
+              "properties": {
+                "statement": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "state": {
+                  "enum": [
+                    "observed",
+                    "pending",
+                    "hypothetical",
+                    "retrospective",
+                    "unknown"
+                  ]
+                },
+                "quote_bindings": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "required": [
+                      "source_line",
+                      "quote"
+                    ],
+                    "properties": {
+                      "source_line": {
+                        "type": "integer"
+                      },
+                      "quote": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    }
+                  }
+                },
+                "frame_ids": {
+                  "type": "array",
+                  "items": {
+                    "type": "integer"
+                  }
+                }
+              }
+            }
+          },
+          "review_questions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "verdict_status": {
+            "enum": [
+              "not_a_verdict",
+              "reported_verdict_pending_review"
+            ]
+          },
+          "action_state": {
+            "enum": [
+              "observe",
+              "watch",
+              "wait",
+              "manage_position",
+              "unknown"
+            ]
+          }
+        },
+        "allOf": [
+          {
+            "anyOf": [
+              {
+                "properties": {
+                  "utterance_role": {
+                    "const": "actual_verdict"
+                  },
+                  "verdict_status": {
+                    "const": "reported_verdict_pending_review"
+                  }
+                }
+              },
+              {
+                "properties": {
+                  "utterance_role": {
+                    "enum": [
+                      "conditional_plan",
+                      "general_rule",
+                      "hypothetical_example",
+                      "student_quote",
+                      "unknown"
+                    ]
+                  },
+                  "possible_verdict": {
+                    "const": "unknown"
+                  },
+                  "verdict_status": {
+                    "const": "not_a_verdict"
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "unresolved_terms": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "processing_errors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "software_proposals": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "proposal",
+          "basis_view_indices",
+          "teacher_confirmed",
+          "implementation_verified"
+        ],
+        "properties": {
+          "proposal": {
+            "type": "string",
+            "minLength": 1
+          },
+          "basis_view_indices": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "teacher_confirmed": {
+            "const": false
+          },
+          "implementation_verified": {
+            "const": false
+          }
+        }
+      }
+    }
+  }
+}

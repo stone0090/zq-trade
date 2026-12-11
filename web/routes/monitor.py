@@ -77,13 +77,14 @@ def list_monitor_stocks(
                     WHEN 'holding' THEN 2
                     WHEN 'watching' THEN 3
                 END,
-                s.updated_at DESC
-        """, params).fetchall()
+                s.updated_at DESC, s.id ASC
+            LIMIT ? OFFSET ?
+        """, [*params,page_size,(page-1)*page_size]).fetchall()
+        total = conn.execute(f"SELECT COUNT(*) FROM stocks s {where}",params).fetchone()[0]
 
-    total = len(rows)
     total_pages = max(1, (total + page_size - 1) // page_size)
     offset = (page - 1) * page_size
-    paged = rows[offset:offset + page_size]
+    paged = rows
 
     return {
         "items": [dict(r) for r in paged],
@@ -149,10 +150,9 @@ def api_refresh_prices():
 @router.post("/{stock_id}/buy")
 def buy_stock(stock_id: str):
     """买入品种：focused -> holding"""
-    r = transition_stock(stock_id, "holding", "买入")
-    if not r["ok"]:
-        raise HTTPException(400, r["message"])
-    return r
+    from web.routes.trading import api_manual_order, ManualOrderReq
+    return api_manual_order(ManualOrderReq(stock_id=stock_id))
+
 
 
 from pydantic import BaseModel
@@ -174,6 +174,16 @@ def batch_action(req: BatchActionReq):
         "remove": "removed",
         "buy": "holding",
     }
+    if req.action == 'buy':
+        results = {'success': 0, 'failed': 0, 'errors': []}
+        for sid in req.stock_ids:
+            try:
+                buy_stock(sid)
+                results['success'] += 1
+            except HTTPException as exc:
+                results['failed'] += 1
+                results['errors'].append(f'{sid}: {exc.detail}')
+        return results
     target = action_map.get(req.action)
     if not target:
         raise HTTPException(400, f"未知操作: {req.action}")

@@ -1,0 +1,19 @@
+{% extends 'base.html' %}
+{% block title %}恢复副本核对 · ZQ-Trade{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-4">恢复副本核对</h1>
+<p class="page-help">已恢复到新的独立空库，当前研究库未被覆盖。此副本只供核对历史，不自动推进条件、投递提醒或改变保护。</p>
+<p>计划 {{ items|length }} 份 · 副本 {{ info.copy_id }} · 创建 {{ info.created_at }}</p>
+<p>计划校验 {{ info.plan_sha256 }} · 持仓校验 {{ info.holding_sha256 }}</p>
+{% if info.missing_lots %}<p role="alert">缺少 {{ info.missing_lots|length }} 份关联头寸，需同时提供独立持仓备份才能核对。现有记录未被改写。</p>{% endif %}
+<a class="btn btn-ghost" href="/research/plans">返回当前研究库</a>
+{% for item in items %}{% set p=item.plan %}
+<details class="card mt-4 p-4"><summary>{{ p.symbol }} · {{ p.revision.data.intent }} · 历史状态 {{ p.state }} · 版本 {{ p.revision_number }}</summary>
+<p>冻结截止 {{ p.origin.data_cutoff }} · 输入 {{ p.origin.input_sha256 }}</p>
+<img style="max-width:100%;height:auto" alt="恢复副本冻结图表 {{ p.symbol }}" src="/api/research/plans/restored/{{ info.copy_id }}/{{ p.id }}/chart">
+{% if item.lot %}<p>关联人工头寸：入场 {{ item.lot.entry }} · 原止损 {{ item.lot.initial_stop }} · 原始R {{ item.lot.R0 }} · 保护 {{ item.lot.protection }} · 余量 {{ item.lot.remaining }}</p>{% endif %}
+<p>条件 {{ p.revision.data.conditions|length }} 条 · 本地提醒 {{ p.deliveries|length }} 条</p>
+{% for a in p.deliveries %}<p>{{ a.data.message }} · {{ a.state }} · {{ a.review_state }}</p>{% endfor %}
+<details><summary>核对完整冻结来源、版本与审计</summary><pre style="white-space:pre-wrap;max-height:300px;overflow:auto">{{ {'events':p.events,'revision':p.revision,'origin':{'kind':p.origin.kind,'source_record_id':p.origin.source_record_id,'input_sha256':p.origin.input_sha256,'dataset':p.origin.dataset}}|tojson(indent=2) }}</pre></details>
+</details>{% endfor %}
+{% endblock %}

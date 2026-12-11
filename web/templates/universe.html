@@ -392,8 +392,8 @@ function renderTable() {
   tbody.innerHTML = allStocks.map(function(s) {
     return '<tr class="border-t hover:bg-gray-50 ' + (selectedIds.has(s.id) ? 'bg-blue-50' : '') + '">' +
       '<td class="px-4 py-3"><input type="checkbox" ' + (selectedIds.has(s.id)?'checked':'') + ' onchange="toggleSelect(\'' + s.id + '\')"></td>' +
-      '<td class="px-4 py-3 font-mono font-bold"><a href="javascript:void(0)" onclick="goDetail(\'' + s.id + '\')" class="text-blue-600 hover:underline">' + s.symbol + '</a></td>' +
-      '<td class="px-4 py-3 text-gray-600" style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + (s.symbol_name || '-') + '">' + (s.symbol_name || '-') + '</td>' +
+      '<td class="px-4 py-3 font-mono font-bold"><a href="javascript:void(0)" onclick="goDetail(\'' + s.id + '\')" class="text-blue-600 hover:underline">' + escapeHtml(s.symbol) + '</a></td>' +
+      '<td class="px-4 py-3 text-gray-600" style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + escapeHtml(s.symbol_name || '-') + '">' + escapeHtml(s.symbol_name || '-') + '</td>' +
       '<td class="px-4 py-3 text-center">' + marketTag(s.market) + '</td>' +
       (showPrice ? '<td class="px-4 py-3 text-right price-cell">' + (s.last_price ? '$'+Number(s.last_price).toFixed(2) : '-') + '</td>' : '') +
       '<td class="px-4 py-3 text-center">' + gradeTag(s.dl_grade) + '</td>' +
@@ -427,7 +427,7 @@ function renderFundSummary(s) {
   else if (f.industry) parts.push(f.industry);
   if (f.market_cap) parts.push(formatMktCap(f.market_cap));
   if (f.pe_ratio) parts.push('PE ' + Number(f.pe_ratio).toFixed(1));
-  return parts.length ? parts.join(' · ') : '-';
+  return parts.length ? escapeHtml(parts.join(' · ')) : '-';
 }
 
 function renderAnalysisStatus(s) {
@@ -435,7 +435,7 @@ function renderAnalysisStatus(s) {
   if (!st || st === 'pending') return '<span class="text-xs status-pending">待分析</span>';
   if (st === 'analyzing') return '<span class="text-xs status-analyzing">分析中...</span>';
   if (st === 'completed') return '<span class="text-xs status-completed">已完成</span>';
-  if (st === 'error') return '<span class="text-xs status-error" title="' + ((s.error_message||'').replace(/"/g,'&quot;')) + '">失败</span>';
+  if (st === 'error') return '<span class="text-xs status-error" title="' + escapeHtml(s.error_message||'') + '">失败</span>';
   return '<span class="text-xs text-gray-400">' + st + '</span>';
 }
 

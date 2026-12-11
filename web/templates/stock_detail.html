@@ -1,21 +1,204 @@
 {% extends "base.html" %}
+{% set security_scan_blocked = security_status and security_status.status in ["suspended","evidence_unverified"] and (stock.end_date is none or not security_status.last_trading_day or stock.end_date[:10] > security_status.last_trading_day) %}
+{% set is_gt_sample = stock.is_gt_sample|default(false) %}
+{% set is_instrument = not is_gt_sample and stock.monitoring_state is not none %}
+{% set supports_annotation_review = is_gt_sample %}
+{% set annotation_title = "参考标注" if sample_usage == "test" else "AI 标注" %}
+{% from 'gt_chart_view.html' import chart_view %}
+{% from 'gt_grade_options.html' import grade_options %}
+{% set gt_bare_chart = '/api/stocks/' ~ stock.id ~ '/chart?view=blind' %}
 {% block title %}{{ stock.symbol }} - ZQ-Trade{% endblock %}
 
 {% block head %}
 <style>
+  .detail-top { display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin-bottom:10px; }
+  .detail-identity { display:flex;align-items:center;gap:10px;min-width:0;flex:0 1 auto;flex-wrap:wrap; }
+  .detail-identity #back-link { flex-shrink:0;white-space:nowrap;font-size:13px; }
+  .detail-title { display:flex;align-items:center;gap:10px;min-width:0;margin:0;font-size:20px; }
+  .detail-title .detail-symbol { flex-shrink:0; }
+  .detail-name { max-width:280px;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#6b7280;font-weight:400; }
+  #market-tag { flex-shrink:0;white-space:nowrap; }
+  .detail-actions { display:flex;align-items:center;gap:8px;flex-wrap:wrap; }
+  .detail-more { position:relative; }
+  .detail-more summary { list-style:none;cursor:pointer; }
+  .detail-menu { position:absolute;right:0;top:100%;margin-top:8px;padding:8px;background:white;border:1px solid #e5e7eb;border-radius:10px;box-shadow:0 8px 24px #0002;width:290px;max-width:calc(100vw - 48px);z-index:50; }
+  .detail-menu-info { padding:8px 10px;display:grid;gap:8px;font-size:12px; }
+  .detail-menu-info>div { display:flex;justify-content:space-between;align-items:baseline;gap:12px; }
+  .detail-menu-label { color:#6b7280;white-space:nowrap; }
+  .detail-menu-value { color:#374151;font-family:monospace;text-align:right;overflow-wrap:anywhere; }
+  .detail-menu-actions { border-top:1px solid #f3f4f6;margin-top:4px;padding-top:4px;display:grid;gap:2px; }
+  .detail-menu-action { width:100%;border:0;background:transparent;text-align:left;padding:9px 10px;border-radius:6px;font-size:13px;color:#374151;cursor:pointer; }
+  .detail-menu-action:hover,.detail-menu-action:focus-visible { background:#eff6ff;color:#2563eb; }
+  .detail-menu-action:disabled { opacity:.45;cursor:not-allowed; }
+  #detail-tags-dialog .tag-select-wrap { width:100%; }
+  #detail-tags-dialog .detail-tags { display:flex;align-items:center;gap:8px; }
+  .detail-time { display:flex;align-items:center;justify-content:center;gap:8px;flex:1 1 160px;white-space:nowrap;font-size:13px; }
+  .detail-context-right { display:flex;align-items:center;justify-content:flex-end;gap:12px 20px;flex-wrap:wrap;margin-left:auto;max-width:100%; }
+  .detail-context { display:flex;align-items:center;gap:12px 20px;flex-wrap:wrap;font-size:13px; }
+  .detail-context .detail-tags { display:flex;align-items:center;gap:8px;min-width:0;max-width:100%; }
+  .detail-context .tag-select-wrap { min-width:0;width:320px;max-width:100%; }
   .detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; }
+  .detail-grid.system-only { grid-template-columns: minmax(0, 1fr); }
+  #annotation-review-panel[hidden] { display:none !important; }
+  .result-heading { display:flex; align-items:center; flex-wrap:wrap; gap:10px 16px; }
+  @media (min-width: 769px) {
+    @supports (grid-template-rows: subgrid) {
+      .gt-result-grid { row-gap:0; }
+      .gt-result-grid .result-card { display:grid; grid-template-rows:subgrid; grid-row:1 / span 8; }
+      .gt-result-grid .annotation-card:has(#annotation-review-panel:not([hidden])) { grid-row-end: span 9; }
+      .gt-result-grid #algo-results,
+      .gt-result-grid #label-form,
+      .gt-result-grid #entry-label-fields { display:grid; grid-template-rows:subgrid; }
+      .gt-result-grid #label-form { grid-row:span 7; }
+      .gt-result-grid #algo-results,
+      .gt-result-grid #entry-label-fields { grid-row:span 6; }
+      .gt-result-grid #entry-label-fields > .dim-row { align-items:flex-start; }
+      .gt-result-grid #entry-label-fields .dim-label,
+      .gt-result-grid #entry-label-fields .algo-ref { padding-top:2px; }
+    }
+  }
   .dim-row { display: flex; align-items: center; gap: 8px; padding: 10px 0; border-bottom: 1px solid #f3f4f6; min-height: 44px; box-sizing: border-box; }
   .algo-row { display: flex; align-items: flex-start; gap: 8px; padding: 10px 0; border-bottom: 1px solid #f3f4f6; min-height: 44px; box-sizing: border-box; }
   .algo-row .dim-label, .algo-row .dim-grade { padding-top: 2px; }
   .dim-label, .algo-label { width: 36px; flex-shrink: 0; font-weight: 700; color: #6b7280; font-size: 13px; }
   .dim-grade, .algo-grade { width: 48px; flex-shrink: 0; text-align: center; }
   .algo-detail { font-size: 12px; color: #9ca3af; margin-left: 4px; min-width: 0; flex: 1; line-height: 1.5; }
+  .dim-note { flex: 1; min-width: 0; }
   #label-form select { min-width: 6rem; }
+  #gt-basis-retry[hidden], #copy-algo-button[hidden], #entry-label-fields[hidden], #analysis-guard-status[hidden] { display:none !important; }
   .algo-ref { font-size: 11px; color: #d1d5db; margin-left: 4px; flex-shrink: 0; }
   .algo-ref.diff { color: #f59e0b; font-weight: 600; }
   .algo-ref.same { color: #10b981; }
   .chart-container { background: white; border-radius: 12px; overflow: hidden; border: 1px solid #e5e7eb; }
-  .chart-container img { width: 100%; height: auto; display: block; }
+  .chart-container img { width: 100%; height: auto; display: block; cursor: zoom-in; }
+  .human-review-status { align-self:flex-start; flex-shrink:0; margin:0 0 6px; padding:1px 4px; border-radius:4px; font-size:11px; }
+  .human-review-status[data-state="doubtful"] { background:#fee2e2; color:#991b1b; }
+  .human-review-status[data-state="accurate"] { background:#d1fae5; color:#065f46; }
+  .gt-review-workspace { display:grid; gap:14px; align-items:start; margin:12px 0 24px; }
+  .gt-review-workspace #chart-area { margin-bottom:0; }
+  .gt-review-workspace #chart-area {
+    position:sticky;
+    top:calc(var(--nav-height, 64px) + var(--review-header-height, 0px) + 12px);
+    z-index:10;
+  }
+  .gt-review-workspace #chart-area img { object-fit:contain; }
+  .gt-review-fields { display:grid; grid-template-columns:repeat(auto-fit, minmax(min(100%, 6.5rem), 1fr)); gap:8px; }
+  .gt-review-inputs { min-width:0; border:0; padding:0; margin:0; }
+  .gt-review-fields select { padding-inline:6px; }
+  .gt-review-comparison { margin:0 0 4px; color:#4b5563; font-size:10px; }
+  .gt-review-comparison:not([hidden]) { display:grid; grid-template-columns:1fr auto 1fr; align-items:center; }
+  .gt-review-comparison > :last-child { justify-self:end; }
+  .gt-review-grade-label { display:flex; align-items:center; flex-wrap:wrap; gap:0 3px; }
+  .gt-review-reference { background:#fff3e5; color:#9a3412; border-radius:3px; padding:0 2px; font-size:10px; line-height:1.2; white-space:nowrap; }
+  .gt-review-short-action, .gt-review-select-value { display:none; }
+  @media (min-width: 900px) {
+    .gt-review-workspace { grid-template-columns:minmax(0, 1fr) minmax(5.5rem, 7.5%); gap:8px; }
+    .gt-review-workspace #chart-area img {
+      max-height:max(10rem, calc(100dvh - var(--nav-height, 64px) - var(--review-header-height, 0px) - 76px));
+      object-position:right center;
+    }
+    #human-review-editor {
+      align-self:stretch;
+      contain:size;
+      min-height:0;
+      padding:6px;
+    }
+    #human-review-form { display:flex; flex-direction:column; height:100%; }
+    #human-review-title, .gt-review-actions { flex-shrink:0; }
+    #human-review-title { font-size:13px; line-height:1.35; white-space:nowrap; }
+    .gt-review-inputs { flex:1; min-height:0; overflow-y:auto; overscroll-behavior-y:contain; scrollbar-width:thin; }
+    .gt-review-actions { margin-top:6px; gap:4px; }
+    .gt-review-fields { grid-template-columns:minmax(0, 1fr); gap:4px; }
+    .gt-review-fields label { display:grid; grid-template-columns:minmax(0, 1fr) 2.375rem; align-items:center; column-gap:3px; font-size:11px; }
+    .gt-review-select { position:relative; min-width:0; }
+    .gt-review-select-value {
+      display:block; position:absolute; top:50%; left:2px; right:6px; transform:translateY(-50%);
+      font-size:10px; white-space:nowrap; overflow:hidden; pointer-events:none;
+    }
+    .gt-review-fields select {
+      display:block;
+      appearance:none;
+      color:transparent;
+      margin-top:0;
+      padding:3px 6px 3px 2px;
+      font-size:11px;
+      background-image:linear-gradient(45deg, transparent 50%, #6b7280 50%),linear-gradient(135deg, #6b7280 50%, transparent 50%);
+      background-position:right 3.5px center,right 1px center;
+      background-size:2.5px 2.5px;
+      background-repeat:no-repeat;
+    }
+    .gt-review-fields option { color:#374151; }
+    .gt-review-note { font-size:11px; }
+    .gt-review-note-optional, .gt-review-full-action { display:none; }
+    .gt-review-short-action { display:inline; }
+    .gt-review-note textarea { min-height:calc(5rem + 1lh); padding:4px; font-size:12px; resize:vertical; }
+    #human-review-form .btn { width:100%; min-height:26px; padding:2px; font-size:11px; }
+  }
+  @media (max-width: 899px) {
+    .gt-review-workspace { grid-template-columns:minmax(0, 1fr); }
+    .gt-review-workspace #chart-area img { max-height:34dvh; }
+  }
+  #chart-area [data-gt-chart-link] { position:relative; display:block; }
+  #chart-area [data-chart-crosshair] > img { cursor:crosshair; }
+  #chart-area [data-chart-crosshair]::before,
+  #chart-area [data-chart-crosshair]::after {
+    content:""; position:absolute; z-index:1; pointer-events:none;
+  }
+  #chart-area [data-chart-crosshair]::before {
+    left:var(--chart-image-left); top:var(--chart-crosshair-y);
+    width:var(--chart-image-width); border-top:1px dashed #475569;
+  }
+  #chart-area [data-chart-crosshair]::after {
+    left:var(--chart-crosshair-x); top:var(--chart-image-top);
+    height:var(--chart-image-height); border-left:1px dashed #475569;
+  }
+  .chart-grade-summary {
+    width:min(100%, 548px); margin-inline-start:auto; padding:7px 12px;
+    border-top:1px solid #e5e7eb; border-radius:8px 0 0 0; background:#f8fafc;
+  }
+  .chart-grade-group {
+    display:grid; grid-template-columns:5.1em repeat(6, minmax(0,1fr)); align-items:center;
+    column-gap:3px; font-size:12px; color:#475569;
+  }
+  .chart-grade-group + .chart-grade-group { margin-top:3px; }
+  .chart-grade-summary.has-review-fill { width:min(100%, 602px); }
+  .has-review-fill .chart-grade-group { grid-template-columns:5.1em repeat(6,minmax(0,1fr)) auto; }
+  .chart-grade-fill { min-height:24px; padding:1px 6px; font-size:11px; white-space:nowrap; }
+  .chart-grade-group strong { color:#374151; }
+  .chart-grade-item {
+    display:flex; align-items:center; justify-content:center; gap:2px;
+    white-space:nowrap; border-radius:5px; min-height:24px;
+  }
+  .chart-grade-item .tag { min-width:0; font-size:12px; padding:1px 4px; }
+  .chart-grade-item[data-grade-different] { background:#fff7ed; box-shadow:inset 0 0 0 1px #fb923c; }
+  .chart-grade-differences { margin-top:3px; text-align:right; font-size:11px; color:#9a3412; }
+  .chart-grade-footer { display:flex; flex-wrap:wrap; align-items:flex-start; }
+  .chart-sf-qualification { flex:1 1 170px; min-width:0; margin:8px 12px; color:#4b5563; font-size:11px; }
+  .chart-sf-qualification summary { cursor:pointer; color:#92400e; }
+  .chart-sf-qualification p { margin:4px 0 0; white-space:pre-wrap; }
+  @media (max-width: 580px) {
+    .chart-grade-summary { padding:6px 8px; }
+    .chart-grade-group { grid-template-columns:repeat(6,minmax(0,1fr)); row-gap:1px; }
+    .chart-grade-group strong { grid-column:1/-1; }
+    .has-review-fill .chart-grade-group { grid-template-columns:repeat(6,minmax(0,1fr)); }
+    .has-review-fill .chart-grade-group strong { grid-column:1/-2; }
+    .chart-grade-fill { grid-column:-2/-1; grid-row:1; justify-self:end; }
+    .chart-grade-item { flex-direction:column; gap:0; }
+    .chart-grade-item .tag { font-size:11px; padding-inline:2px; }
+  }
+  @media (max-width: 360px) {
+    .chart-grade-group { grid-template-columns:repeat(3,minmax(0,1fr)); }
+    .has-review-fill .chart-grade-group { grid-template-columns:repeat(3,minmax(0,1fr)); }
+  }
+  .gt-chart-frame { position: relative; }
+  .gt-chart-frame[data-chart-state="loading"], .gt-chart-frame[data-chart-state="error"] { min-height: 10rem; background: #f8fafc; }
+  .gt-chart-frame:not([data-chart-ready]) a { visibility: hidden; }
+  .gt-chart-frame[data-chart-state="loading"] img { opacity: .42; }
+  .gt-chart-message { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: .55rem; color: #334155; font-size: .875rem; font-weight: 500; pointer-events: none; }
+  .gt-chart-message[hidden] { display: none; }
+  .gt-chart-spinner { flex: 0 0 auto; width: 1rem; height: 1rem; border: 2px solid #cbd5e1; border-top-color: #2563eb; border-radius: 50%; animation: gt-chart-spin .75s linear infinite; }
+  @keyframes gt-chart-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .gt-chart-spinner { animation: none; } }
   /* 标签多选下拉 */
   .tag-select-wrap { position: relative; display: inline-block; min-width: 240px; }
   .tag-select-display { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; min-height: 32px; padding: 4px 8px; border: 1px solid #d1d5db; border-radius: 6px; cursor: pointer; background: white; }
@@ -31,36 +214,77 @@
   .tag-dropdown-item.selected { background: #eff6ff; color: #1d4ed8; }
   .tag-dropdown-create { padding: 6px 12px; font-size: 13px; cursor: pointer; color: #3b82f6; border-top: 1px solid #e5e7eb; }
   .tag-dropdown-create:hover { background: #eff6ff; }
-  #sticky-header { transition: box-shadow 0.2s; }
+  #sticky-header { top: var(--nav-height, 64px); transition: box-shadow 0.2s; }
   #sticky-header.stuck { box-shadow: 0 2px 8px rgba(0,0,0,0.08); }
-  @media (max-width: 768px) { .detail-grid { grid-template-columns: 1fr; } }
+  @media (max-width: 768px) { .detail-grid { grid-template-columns: minmax(0, 1fr); } }
 </style>
 {% endblock %}
 
 {% block content %}
+{% if security_status and security_status.status in ['suspended','evidence_unverified'] %}
+<div class="card mb-4" role="status">{% if security_status.status == "suspended" %}已证实连续停牌{% else %}证券状态来源文件缺失或指纹不符，待重新核验{% endif %} · 生效日 {{ security_status.effective_from }} · 最后交易日 {{ security_status.last_trading_day }}。停止实时扫描、关注和交易提醒；历史分析须明确截止最后交易日或更早。<a href="{{ security_status.source_url }}" target="_blank" rel="noopener">公司公告</a><div class="text-xs text-gray-500">来源 SHA256：{{ security_status.source_sha256 }}</div>{% if stock.end_date %}<div>历史截止：{{ stock.end_date }} · 保留停牌标签</div>{% endif %}</div>
+{% endif %}
 <!-- 置顶头部 -->
 <div class="sticky top-0 z-30 bg-gray-50 -mx-6 px-6 pt-2 pb-3 border-b border-gray-200" id="sticky-header">
-  <div class="flex items-center justify-between mb-2">
-    <div class="flex items-center gap-4">
-      <a id="back-link" href="/" class="text-gray-400 hover:text-gray-600">&larr; 返回列表</a>
-      <h1 class="text-xl font-bold text-gray-800">
-        <span class="font-mono">{{ stock.symbol }}</span>
-        <span class="text-gray-500 font-normal ml-2">{{ stock.symbol_name }}</span>
+  <div class="detail-top">
+    <div class="detail-identity">
+      {% block detail_back %}<a id="back-link" href="/annotations" class="text-gray-400 hover:text-gray-600">&larr; 返回列表</a>{% endblock %}
+      <h1 class="detail-title font-bold text-gray-800">
+        <span class="detail-symbol font-mono">{{ stock.symbol }}</span>
+        <span class="detail-name" title="{{ stock.symbol_name or '' }}">{{ (stock.symbol_name or '')[:6] }}{% if stock.symbol_name and stock.symbol_name|length > 6 %}…{% endif %}</span>
       </h1>
       <span id="market-tag"></span>
-      <span id="effective-grades" class="flex items-center gap-1 ml-2"></span>
+      {% block detail_identity_meta %}{% endblock %}
     </div>
-    <div class="flex items-center gap-2">
-      <button class="btn btn-ghost btn-sm" onclick="reanalyze()" id="btn-reanalyze" title="重新分析此股票">重新分析</button>
+
+    <div class="detail-actions">
+{% block detail_actions %}
+      {% if intent_research_enabled and not is_instrument %}<a class="btn btn-ghost btn-sm" href="/research/intent?kind={{ 'annotation' if is_gt_sample else 'instrument' }}&record_id={{ stock.id }}">意图标注</a>{% endif %}
+      {% if is_instrument %}<button id="btn-add-gt" class="btn btn-primary btn-sm" onclick="withBusy(this,addToAnnotations,'加入中…')" {% if not (stock.chart_path and stock.score_card_json and stock.kline_end_time) %}disabled{% endif %}>加入GT库</button>{% endif %}
+      <button class="btn btn-ghost btn-sm" onclick="reanalyze()" id="btn-reanalyze" {% if security_scan_blocked %}disabled{% endif %} title="{{ '按GT历史截止时点重新分析' if is_gt_sample else '分析最新行情' }}">重新分析</button>
         <button class="btn btn-ghost btn-sm" onclick="stopAnalyze()" id="btn-stop-analyze" title="停止分析" style="display:none;color:#ef4444">停止分析</button>
       <button class="btn btn-ghost btn-sm" onclick="goPrev()" title="上一只 (←)">← 上一只</button>
       <button class="btn btn-ghost btn-sm" onclick="goNext()" title="下一只 (→)">下一只 →</button>
+      <details class="detail-more"><summary class="btn btn-ghost btn-sm">更多</summary>
+        <div class="detail-menu">
+          <div class="detail-menu-info">
+            <div><span class="detail-menu-label">行情时间</span>{% if is_gt_sample %}<button id="edit-market-time" class="detail-menu-value" style="color:#2563eb;text-decoration:underline;cursor:pointer" onclick="this.closest('details').open=false;openMarketTimeEditor()" title="修改行情时间"><span id="stock-kline-time">-</span> ✎</button>{% else %}<span id="stock-kline-time" class="detail-menu-value">-</span>{% endif %}</div>
+            <div><span class="detail-menu-label">分析时间</span><span id="stock-analysis-time" class="detail-menu-value">-</span></div>
+          </div>
+          <div class="detail-menu-actions">
+            {% if is_instrument %}
+            <button id="detail-edit-instrument" class="detail-menu-action" onclick="this.closest('details').open=false;openDetailInstrumentEditor()">编辑品种</button>
+            <button id="detail-toggle-scanning" class="detail-menu-action" onclick="withBusy(this,toggleDetailScanning).finally(updateDetailRecordActions)">{{ '暂停此品种扫描' if stock.monitoring_state == 'enabled' else ('恢复到品种库' if stock.monitoring_state == 'archived' else '恢复此品种扫描') }}</button>
+            {% else %}
+            <button class="detail-menu-action" onclick="this.closest('details').open=false;document.getElementById('detail-tags-dialog').showModal()">修改标签</button>
+            {% endif %}
+            {% if is_gt_sample or is_instrument %}<button id="detail-remove-record" class="detail-menu-action" style="color:#dc2626" onclick="withBusy(this,removeDetailRecord)">移除{{ '样本' if is_gt_sample else '品种' }}</button>{% endif %}
+          </div>
+        </div>
+      </details>
+{% endblock %}
     </div>
   </div>
 
-  <!-- 标签 + 截止日期 -->
-  <div class="flex items-center gap-4 text-sm">
-    <div class="flex items-center gap-2">
+  <!-- 基本面摘要（行业/市值） -->
+  <div id="fund-header" class="flex items-center gap-3 text-sm mt-1" style="display:none">
+    <span class="text-gray-400" id="fund-header-text"></span>
+  </div>
+  <p id="analysis-guard-status" class="text-sm text-gray-500 mt-2" hidden></p>
+</div>
+{% block detail_dialogs %}
+{% if is_instrument %}{% include 'instrument_edit_dialog.html' %}{% endif %}
+{% if is_gt_sample %}
+<dialog id="market-time-dialog" class="shared-tag-dialog" aria-label="修改行情时间">
+  <h2 class="text-xl font-bold mb-4">修改行情时间</h2>
+  <label for="market-time-input">行情时间（交易所当地时间）</label>
+  <input id="market-time-input" class="input w-full mt-2" type="datetime-local" step="60" required>
+  <p class="text-sm text-gray-500 mt-2">自动取指定时间及之前最近一根K线，人工标注保留。</p>
+  <p id="market-time-error" class="text-sm mt-2" style="color:#dc2626" role="alert"></p>
+  <div class="flex justify-end gap-2 mt-4"><button class="btn btn-ghost" onclick="document.getElementById('market-time-dialog').close()">取消</button><button class="btn btn-primary" onclick="withBusy(this,saveMarketTime,'保存中…')">保存并重新分析</button></div>
+</dialog>
+{% endif %}
+<dialog id="detail-tags-dialog" class="shared-tag-dialog" aria-label="修改标签"><h2 class="text-xl font-bold mb-4">修改标签</h2>    <div class="detail-tags">
       <span class="text-gray-500">标签:</span>
       <div class="tag-select-wrap" id="tag-select-wrap">
         <div class="tag-select-display" onclick="toggleTagDropdown()">
@@ -74,29 +298,33 @@
         <div class="tag-dropdown" id="tag-dropdown"></div>
       </div>
     </div>
-    <div id="end-date-area" class="flex items-center gap-2">
-      <span class="text-gray-500">截止日期:</span>
-      <span id="stock-end-date" class="font-mono">{{ stock.end_date or '-' }}</span>
-      <button class="text-blue-500 hover:text-blue-700 text-xs" onclick="editEndDate()">修改</button>
-    </div>
-    <div class="flex items-center gap-2">
-      <span class="text-gray-500">数据时间:</span>
-      <span id="stock-kline-time" class="font-mono text-gray-400">-</span>
-    </div>
-  </div>
-  <!-- 基本面摘要（行业/市值） -->
-  <div id="fund-header" class="flex items-center gap-3 text-sm mt-1" style="display:none">
-    <span class="text-gray-400" id="fund-header-text"></span>
-  </div>
-</div>
+<div class="flex justify-end mt-4"><button class="btn btn-ghost" onclick="document.getElementById('detail-tags-dialog').close()">完成</button></div></dialog>
+{% endblock %}
+{% if supports_annotation_review %}<div id="gt-review-workspace" class="gt-review-workspace">{% endif %}
 <div class="chart-container mb-6" id="chart-area">
-  {% if stock.status == 'analyzing' and stock.chart_path %}
+<div id="chart-image-area">
+{% block detail_chart %}
+  {% if is_gt_sample %}
+  {% if gt_rating_chart_sha %}
+  {% set chart_url = '/api/stocks/' ~ stock.id ~ '/rating/chart?input_sha=' ~ gt_rating_chart_sha %}
+  {{ chart_view(chart_url ~ '&view=blind', chart_url) }}
+  {% else %}
+  {{ chart_view(gt_bare_chart) }}
+  {% endif %}
+  {% elif instrument_chart_sha %}
+  {% set chart_url = '/api/stocks/' ~ stock.id ~ '/chart?input_sha=' ~ instrument_chart_sha %}
+  {% if stock.status == 'error' %}<div class="px-4 py-2 text-amber-700">{{ '分析已取消' if stock.error_message == '用户取消' else '本次分析失败: ' ~ stock.error_message }}，显示上次图表和结果</div>{% endif %}
+  {% if stock.status == 'analyzing' %}<div class="px-4 py-2 text-blue-500" role="status">重新分析中，正在显示上次图表</div>{% endif %}
+  {{ chart_view(chart_url ~ '&view=blind', chart_url ~ '&view=rating') }}
+  {% elif stock.status == 'analyzing' and stock.chart_path %}
   <div style="position:relative">
     <img src="/api/stocks/{{ stock.id }}/chart?t={{ now }}" alt="K线分析图表" loading="eager" style="opacity:0.4">
     <div style="position:absolute;top:50%;left:50%;transform:translate(-50%,-50%)" class="text-blue-500 font-bold">重新分析中...</div>
   </div>
-  {% elif stock.status == 'completed' and stock.chart_path %}
-  <img src="/api/stocks/{{ stock.id }}/chart?t={{ now }}" alt="K线分析图表" loading="eager">
+  {% elif stock.chart_path %}
+  {% if stock.status == 'error' %}<div class="px-4 py-2 text-amber-700">{{ '分析已取消' if stock.error_message == '用户取消' else '本次分析失败: ' ~ stock.error_message }}，保留上次图表和结果</div>{% endif %}
+  <a data-gt-chart-link href="/api/stocks/{{ stock.id }}/chart?t={{ now }}" target="_blank" rel="noopener" title="点击查看原始大图"><img src="/api/stocks/{{ stock.id }}/chart?t={{ now }}" alt="{{ '冻结行情 K 线图（无系统评级）' if '/gt-frozen-reference/' in stock.chart_path else 'K线分析图表' }}" loading="eager"></a>
+  {% if '/gt-frozen-reference/' in stock.chart_path %}<p class="px-4 py-2 text-sm text-gray-500">冻结行情 K 线图 · 暂无系统评级</p>{% endif %}
   {% elif stock.status == 'completed' and not stock.chart_path %}
   <div class="text-center py-12 text-gray-400">此股票无图表（历史导入数据）</div>
   {% elif stock.status == 'error' %}
@@ -106,7 +334,81 @@
   {% else %}
   <div class="text-center py-12 text-gray-400">等待分析</div>
   {% endif %}
+{% endblock %}
 </div>
+<div class="chart-grade-footer">
+  {% if supports_annotation_review %}
+  <details id="chart-ai-sf-qualification" class="chart-sf-qualification" hidden>
+    <summary>{{ annotation_title }} · 2nd 后未进入 TY</summary>
+    <p></p>
+  </details>
+  {% endif %}
+<div class="chart-grade-summary{% if supports_annotation_review %} has-review-fill{% endif %}">
+  {% set grade_sources = [('system', '系统标注')] %}
+  {% if not is_instrument %}
+  {% set grade_sources = grade_sources + [('label', annotation_title if supports_annotation_review else '人工标注')] %}
+  {% endif %}
+  {% for source, title in grade_sources %}
+  <div class="chart-grade-group" data-chart-grades="{{ source }}">
+    <strong>{{ title }}</strong>
+    {% for dim in ['dl', 'pt', 'lk', 'sf', 'ty', 'dn'] %}
+    <span class="chart-grade-item">{{ dim|upper }} <span data-chart-grade="{{ dim }}_grade"><span class="tag tag-none">—</span></span></span>
+    {% endfor %}
+    {% if supports_annotation_review %}
+    <button class="btn btn-ghost chart-grade-fill" type="button" data-review-fill="{{ source }}" aria-label="将{{ title }}填入人工标注" disabled>填入</button>
+    {% endif %}
+  </div>
+  {% endfor %}
+  <p class="chart-grade-differences" role="status" hidden></p>
+</div>
+</div>
+</div>
+<script>
+function renderChartGrades(source, grades) {
+  const group = document.querySelector('[data-chart-grades="' + source + '"]');
+  if (!group) return;
+  for (const field of group.querySelectorAll('[data-chart-grade]')) {
+    const grade = grades?.[field.dataset.chartGrade];
+    field.dataset.gradeValue = grade && grade !== '-' && grade !== '—' ? grade : '';
+    field.innerHTML = gradeTag(field.dataset.gradeValue || '—');
+  }
+  const qualification = document.getElementById('chart-ai-sf-qualification');
+  if (source === 'label' && qualification) {
+    qualification.hidden = grades?.sf_grade !== '2nd' || grades?.ty_grade !== '不适用';
+    if (qualification.hidden) qualification.open = false;
+    qualification.querySelector('p').textContent = grades?.sf_note?.trim() || 'AI 标注未记录本次释放判据。';
+  }
+  group.dispatchEvent(new Event('chartgradeschange', {bubbles:true}));
+  const summary = group.closest('.chart-grade-summary');
+  const labelGroup = summary.querySelector('[data-chart-grades="label"]');
+  if (!labelGroup) return;
+
+  const differences = [];
+  for (const systemGrade of summary.querySelectorAll('[data-chart-grades="system"] [data-chart-grade]')) {
+    const key = systemGrade.dataset.chartGrade;
+    const labelGrade = labelGroup.querySelector('[data-chart-grade="' + key + '"]');
+    const systemValue = systemGrade.dataset.gradeValue;
+    const labelValue = labelGrade.dataset.gradeValue;
+    const diff = Boolean(systemValue && labelValue && systemValue !== labelValue);
+    systemGrade.parentElement.toggleAttribute('data-grade-different', diff);
+    labelGrade.parentElement.toggleAttribute('data-grade-different', diff);
+    if (diff) differences.push(key.split('_')[0].toUpperCase());
+  }
+
+  const note = summary.querySelector('.chart-grade-differences');
+  note.hidden = !differences.length;
+  note.textContent = differences.length ? '评级差异 · ' + differences.join('、') : '';
+}
+</script>
+{% if supports_annotation_review %}
+  {% include 'gt_annotation_review.html' %}
+</div>
+{% endif %}
+
+{% block detail_auxiliary %}
+{% if is_gt_sample %}
+  <template id="gt-chart-template">{{ chart_view(gt_bare_chart) }}</template>
+{% endif %}
 
 <!-- 基本面信息 -->
 <div class="bg-white rounded-lg shadow-sm border p-5 mb-6" id="fund-section" style="display:none">
@@ -114,90 +416,173 @@
   <div class="grid grid-cols-2 sm:grid-cols-4 gap-x-6 gap-y-2 text-sm" id="fund-grid"></div>
 </div>
 
+{% endblock %}
 <!-- 算法结果 + 标注 -->
-<div class="detail-grid">
+<div class="detail-grid{% if is_instrument %} system-only{% elif is_gt_sample %} gt-result-grid{% endif %}">
   <!-- 左：算法结果 -->
-  <div class="bg-white rounded-lg shadow-sm border p-5">
-    <h3 class="font-bold text-gray-700 mb-3">算法结果</h3>
-    <div id="algo-results">
-      <div class="text-gray-400">加载中...</div>
+  <div class="bg-white rounded-lg shadow-sm border p-5 result-card">
+    <div class="result-heading mb-3">
+      <h3 class="font-bold text-gray-700" id="algo-title">系统结果</h3>
+      {% if is_gt_sample %}
+      <span id="gt-replay-status" class="text-sm text-gray-500" role="status"></span>
+      {% if sample_usage != "test" %}
+      <span id="gt-basis-status" class="text-sm text-gray-500" role="status"></span>
+      <button type="button" id="gt-basis-retry" class="btn btn-ghost btn-sm" onclick="loadGtBasis(true)" hidden>获取系统判据</button>
+      {% endif %}
+      {% endif %}
+    </div>
+    <div id="algo-results" role="region" aria-labelledby="algo-title">
+      {% block detail_system_rows %}<div class="text-gray-400">加载中...</div>{% endblock %}
     </div>
     <div class="mt-4 pt-3 border-t">
+{% block detail_system_footer %}
       <div class="text-sm text-gray-500" id="algo-conclusion"></div>
+      <p id="gt-rating-evidence-note" class="text-sm text-gray-500 mt-2" hidden></p>
       <div class="text-sm text-gray-500 mt-1" id="algo-position"></div>
+      <div class="text-sm text-gray-500 mt-1" id="alert-decision"></div>
+      {% if not is_gt_sample and not is_instrument %}
+      <button type="button" class="btn btn-ghost btn-sm mt-3" id="release-review-open" onclick="openReleaseReview()" style="display:none">复核释放事件</button>
+      {% endif %}
+      <details class="mt-3 text-sm" id="decision-evidence" style="display:none">
+        <summary class="cursor-pointer text-blue-600">查看判定依据</summary>
+        <div class="mt-3 text-gray-600" id="decision-evidence-content"></div>
+        <a class="text-blue-600 inline-block mt-2" href="/api/stocks/{{ stock.id }}/evidence" target="_blank" rel="noopener">查看完整冻结证据</a>
+      </details>
+{% endblock %}
     </div>
   </div>
 
-  <!-- 右：人工标注 -->
-  <div class="bg-white rounded-lg shadow-sm border p-5">
-    <div class="flex items-center justify-between mb-3">
-      <h3 class="font-bold text-gray-700" id="label-title">人工标注</h3>
-      <button class="btn btn-ghost btn-sm" onclick="copyFromAlgo()" title="一键填入算法评分">同意算法</button>
+  {% if not is_instrument %}
+  <div class="bg-white rounded-lg shadow-sm border p-5 result-card annotation-card">
+    <div>
+    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+      <h3 class="font-bold text-gray-700" id="label-title">{{ annotation_title if supports_annotation_review else "人工标注" }}</h3>
+{% block detail_label_actions %}
+    {% if not supports_annotation_review %}
+      <button class="btn btn-ghost btn-sm" id="copy-algo-button" onclick="copyFromAlgo()" title="填入后仍需人工核对并保存">填入系统评级</button>
+    {% endif %}
+{% endblock %}
     </div>
-    <div id="snapshot-hint" class="text-xs text-amber-600 bg-amber-50 rounded px-3 py-2 mb-3" style="display:none">
-      保存标注将创建今日快照，新记录出现在标注列表中。品种库原始数据不受影响。
     </div>
+{% block detail_human_rows %}
     <form id="label-form" onsubmit="saveLabel(event)">
+      <div id="entry-label-fields">
+      {% for dim in ['dl', 'pt', 'lk', 'sf', 'ty', 'dn'] %}
       <div class="dim-row">
-        <span class="dim-label">DL</span>
-        <select name="dl_grade" class="w-20" onchange="updateDiffHighlights()"><option value="">-</option><option>S</option><option>A</option><option>B</option><option>C</option></select>
-        <span class="algo-ref" data-dim="dl"></span>
-        <input type="text" name="dl_note" placeholder="备注" class="flex-1 text-sm">
+        <span class="dim-label">{{ dim|upper }}</span>
+        <select name="{{ dim }}_grade" class="w-20" onchange="updateDiffHighlights()">
+          {{ grade_options(dim, '-', legacy=(sample_usage == 'test' or not is_gt_sample)) }}
+        </select>
+        <span class="algo-ref" data-dim="{{ dim }}"></span>
+        <textarea name="{{ dim }}_note" rows="2" placeholder="备注" aria-label="{{ dim|upper }} 备注" class="dim-note text-sm"></textarea>
       </div>
-      <div class="dim-row">
-        <span class="dim-label">PT</span>
-        <select name="pt_grade" class="w-20" onchange="updateDiffHighlights()"><option value="">-</option><option>S</option><option>A</option><option>B</option><option>C</option></select>
-        <span class="algo-ref" data-dim="pt"></span>
-        <input type="text" name="pt_note" placeholder="备注" class="flex-1 text-sm">
+      {% endfor %}
       </div>
-      <div class="dim-row">
-        <span class="dim-label">LK</span>
-        <select name="lk_grade" class="w-20" onchange="updateDiffHighlights()"><option value="">-</option><option>S</option><option>A</option><option>B</option><option>C</option><option>待定</option></select>
-        <span class="algo-ref" data-dim="lk"></span>
-        <input type="text" name="lk_note" placeholder="备注" class="flex-1 text-sm">
-      </div>
-      <div class="dim-row">
-        <span class="dim-label">SF</span>
-        <select name="sf_grade" class="w-20" onchange="updateDiffHighlights()"><option value="">-</option><option>1st</option><option>2nd</option><option>3rd</option><option>待定</option></select>
-        <span class="algo-ref" data-dim="sf"></span>
-        <input type="text" name="sf_note" placeholder="备注" class="flex-1 text-sm">
-      </div>
-      <div class="dim-row">
-        <span class="dim-label">TY</span>
-        <select name="ty_grade" class="w-20" onchange="updateDiffHighlights()"><option value="">-</option><option>S</option><option>A</option><option>B</option><option>C</option><option>待定</option></select>
-        <span class="algo-ref" data-dim="ty"></span>
-        <input type="text" name="ty_note" placeholder="备注" class="flex-1 text-sm">
-      </div>
-      <div class="dim-row">
-        <span class="dim-label">DN</span>
-        <select name="dn_grade" class="w-20" onchange="updateDiffHighlights()"><option value="">-</option><option>S</option><option>A</option><option>B</option><option>C</option><option>待定</option></select>
-        <span class="algo-ref" data-dim="dn"></span>
-        <input type="text" name="dn_note" placeholder="备注" class="flex-1 text-sm">
-      </div>
+      <div>
       <div class="mt-4 pt-3 border-t">
         <div class="dim-row">
           <span class="dim-label" style="width:48px">判断</span>
-          <select name="verdict" class="w-28"><option value="">-</option><option>1R做</option><option>0.5R做</option><option>等待</option><option>不做</option></select>
+          <input name="verdict" list="verdict-options" class="flex-1 min-w-0" placeholder="交易判断" aria-label="人工判断">
+          <datalist id="verdict-options"><option value="1R做"><option value="0.5R做"><option value="等待"><option value="不做"></datalist>
         </div>
+        {% if supports_annotation_review %}
+        <div class="dim-row" style="border:none">
+          <label for="ai-label-reason" class="dim-label" style="width:68px">理由与备注</label>
+          <textarea id="ai-label-reason" name="reason" class="flex-1 min-w-0 text-sm" rows="5"></textarea>
+        </div>
+        {% else %}
         <div class="dim-row" style="border:none">
           <span class="dim-label" style="width:48px">理由</span>
-          <input type="text" name="reason" placeholder="判断理由" class="flex-1 text-sm">
+          <textarea name="reason" placeholder="判断理由" class="flex-1 text-sm" rows="4" aria-label="人工判断理由"></textarea>
         </div>
+        {% if is_gt_sample %}
+        <div class="dim-row" style="border:none">
+          <label for="group-note" class="dim-label" style="width:48px">备注</label>
+          <textarea id="group-note" name="group_note" placeholder="记录归类依据、原分组或待核事项" class="flex-1 text-sm" rows="3"></textarea>
+        </div>
+        {% endif %}
+        {% endif %}
       </div>
       <div class="flex items-center gap-3 mt-4">
-        <button type="submit" class="btn btn-success" id="btn-save">保存标注</button>
+        <button type="submit" class="btn btn-success" id="btn-save">{{ "保存 AI 标注" if is_gt_sample and sample_usage != "test" else "保存标注" }}</button>
         <span class="text-xs text-gray-400">Ctrl+S 保存 | ← → 切换</span>
       </div>
+      {% block detail_label_history %}{% endblock %}
+      </div>
     </form>
+{% endblock %}
+  {% if supports_annotation_review %}
+  <section id="annotation-review-panel" class="mt-4 pt-4 border-t" hidden>
+    <details id="annotation-review-history" class="text-sm text-gray-600">
+      <summary class="cursor-pointer text-blue-600">人工复核历史</summary>
+      <div id="annotation-review-history-list"></div>
+    </details>
+  </section>
+  {% endif %}
   </div>
+  {% endif %}
 </div>
+{% block detail_after %}
+{% if not is_gt_sample and not is_instrument %}
+<dialog id="release-review-dialog" class="rounded-lg shadow-xl p-0 w-full max-w-5xl backdrop:bg-black/30">
+  <div class="p-5 max-h-[85vh] overflow-y-auto">
+    <div class="flex items-center justify-between gap-4 mb-3">
+      <h3 class="font-bold text-lg">释放事件人工复核</h3>
+      <button type="button" class="btn btn-ghost btn-sm" onclick="document.getElementById('release-review-dialog').close()">关闭复核</button>
+    </div>
+    <p class="text-sm text-gray-600 mb-3">记录你对本次图形的人工判断，算法不会因此宣称已自动识别形态。保存后重新分析更新扫描结果；SF2 的形态核验不指定仓位额度。</p>
+    <div id="release-review-meta" class="text-sm break-all mb-3"></div>
+    <a id="release-review-chart-link" target="_blank" rel="noopener" class="block mb-4"><img id="release-review-chart" alt="本次冻结K线图表" class="w-full border rounded"></a>
+    <details class="mb-4 border rounded p-3">
+      <summary class="cursor-pointer text-blue-600">查看本次冻结K线（含编号）</summary>
+      <div class="max-h-72 overflow-auto mt-2" id="release-review-bars"></div>
+    </details>
+    <form id="release-review-form" onsubmit="saveReleaseReview(event)">
+      <fieldset id="release-review-fields">
+        <div class="grid sm:grid-cols-3 gap-3 mb-4">
+          <label>复核状态<select name="state" aria-label="释放复核状态" class="w-full mt-1"><option value="pending">待证</option><option value="rejected">不满足</option><option value="verified">已人工核验</option></select></label>
+          <label>复核人<input name="reviewer" aria-label="释放复核人" required maxlength="100" class="w-full mt-1" placeholder="你的姓名或昵称"></label>
+          <label>依据来源<input name="source_ref" aria-label="释放复核来源" required maxlength="2000" class="w-full mt-1" placeholder="人工看图，或课程/笔记及定位"></label>
+        </div>
+        <p class="text-sm text-gray-600 mb-2" id="release-review-boundary-hint"></p>
+        <div class="overflow-x-auto"><table class="w-full text-sm"><thead><tr><th class="text-left">区间</th><th>起始编号</th><th>结束编号</th></tr></thead><tbody id="release-review-intervals"></tbody></table></div>
+        <label class="block mt-3">复核说明<textarea name="note" aria-label="释放复核说明" maxlength="4000" rows="2" class="w-full mt-1" placeholder="判断依据，或待补证的内容"></textarea></label>
+        <div class="flex gap-3 mt-4">
+          <button type="submit" class="btn btn-primary" id="release-review-save">保存复核</button>
+          <button type="button" class="btn btn-ghost" id="release-review-revoke" onclick="revokeReleaseReview()">撤回人工核验</button>
+        </div>
+      </fieldset>
+    </form>
+    <p class="text-sm mt-3" role="status" id="release-review-feedback"></p>
+    <details class="mt-4 border-t pt-3" open><summary class="cursor-pointer">复核审计记录</summary><div id="release-review-history" class="mt-2 text-sm"></div></details>
+  </div>
+</dialog>
+{% endif %}
+{% endblock %}
+
 {% endblock %}
 
 {% block scripts %}
+{% include 'gt_library_navigation.html' %}
+{% if is_gt_sample or instrument_chart_sha or stock.chart_path %}<script src="/static/gt-chart-view.js?v=3"></script>{% endif %}
+{% include 'library_record_actions.html' %}
+{% if is_instrument %}{% include 'instrument_edit_scripts.html' %}{% endif %}
 <style>@keyframes spin{from{transform:rotate(0deg)}to{transform:rotate(360deg)}}</style>
 <script>
-const STOCK_ID = '{{ stock.id }}';
+const STOCK_ID = {{ stock.id|tojson }};
+const STOCK_DETAIL_URL = '/api/stocks/' + STOCK_ID + '?include_teacher=false';
+const IS_GT_SAMPLE = {{ is_gt_sample|tojson }};
+const GT_RULE_REPLAY_URL = {% if is_gt_sample %}'/api/stocks/' + STOCK_ID + '/rating'{% else %}null{% endif %};
+let gtReplay = null;
+let displayedSystemEntry = null;
+let gtBasis = null;
+let gtReplayTimer = null;
+let gtReplayRequest = 0;
+const IS_INSTRUMENT = {{ is_instrument|tojson }};
+const SECURITY_SCAN_BLOCKED = {{ (security_scan_blocked or false)|tojson }};
+const REANALYZE_LABEL = '重新分析';
 let stockData = null;
+
 let stockList = [];  // 筛选后的股票列表
 let allAvailableTags = [];  // 所有可用标签
 let currentStockTags = [];  // 当前股票的标签
@@ -263,8 +648,8 @@ function renderFundamentals(f) {
     ['ROE', fmtPct(f.roe)],
     ['利润率', fmtPct(f.profit_margin)],
     ['Beta', fmtNum(f.beta)],
-    ['52周高', f['52w_high'] ? '$' + Number(f['52w_high']).toFixed(2) : '-'],
-    ['52周低', f['52w_low'] ? '$' + Number(f['52w_low']).toFixed(2) : '-'],
+    ['52周高', f['52w_high'] ? (f.currency || '{{ stock.market }}') + ' ' + Number(f['52w_high']).toFixed(2) : '-'],
+    ['52周低', f['52w_low'] ? (f.currency || '{{ stock.market }}') + ' ' + Number(f['52w_low']).toFixed(2) : '-'],
     ['日均量', fmtVol(f.avg_volume)],
     ['股息率', f.dividend_yield ? fmtPct(f.dividend_yield) : '-'],
   ].filter(function(r) { return r[1] && r[1] !== '-' && r[1] !== ''; });
@@ -272,47 +657,103 @@ function renderFundamentals(f) {
   grid.innerHTML = items.map(function(r) {
     return '<div class="flex justify-between py-1 border-b border-gray-50">' +
       '<span class="text-gray-400">' + r[0] + '</span>' +
-      '<span class="font-medium text-gray-700">' + r[1] + '</span>' +
+      '<span class="font-medium text-gray-700">' + escapeHtml(r[1]) + '</span>' +
     '</div>';
   }).join('');
 }
 
 // 加载详情
-async function loadDetail() {
+async function addToAnnotations(){try{const r=await api('/api/scanner/instruments/'+STOCK_ID+'/annotation',{method:'POST'});location.href='/stocks/'+r.stock_id+'?from_page=stocks';}catch(e){showToast(e.message,'error');}}
+function updateDetailRecordActions(){
+  if(!IS_INSTRUMENT||!stockData)return;
+  const state=stockData.monitoring_state;
+  document.getElementById('detail-toggle-scanning').textContent=state==='archived'?'恢复到品种库':state==='enabled'?'暂停此品种扫描':'恢复此品种扫描';
+  const remove=document.getElementById('detail-remove-record');remove.disabled=state==='archived';remove.textContent=state==='archived'?'已移除':'移除品种';
+  document.getElementById('btn-add-gt').disabled=!(stockData.score_card&&stockData.kline_end_time&&{{ (stock.chart_path is not none and stock.chart_path != '')|tojson }});
+}
+function openDetailInstrumentEditor(){if(stockData)openInstrumentEditor(stockData,async()=>{await loadAllTags();await loadDetail(true);await loadStockList();});}
+async function toggleDetailScanning(){
+  if(!stockData)return;
+  try{await changeInstrumentState(STOCK_ID,stockData.monitoring_state==='enabled'?'paused':'enabled');await loadDetail(true);await loadStockList();showToast('品种状态已更新');}catch(error){showToast(error.message,'error');}
+}
+async function removeDetailRecord(){
+  if(!stockData)return;
+  await removeLibraryRecord(STOCK_ID,stockData.symbol,IS_GT_SAMPLE,async()=>{location.href=IS_GT_SAMPLE?'/annotations':'/universe';});
+}
+async function loadDetail(preserveLabel=false) {
   try {
-    stockData = await api('/api/stocks/' + STOCK_ID);
+    stockData = await api(STOCK_DETAIL_URL);
+    renderChartGrades('label', stockData.label);
+    const name = document.querySelector('.detail-name');
+    name.textContent=stockData.symbol_name||'';name.title=stockData.symbol_name||'';
+    updateDetailRecordActions();
+    updateReanalysisGuard();
     document.getElementById('market-tag').innerHTML = marketTag(stockData.market);
-    renderEffectiveGrades(stockData);
-    renderAlgoResults(stockData);
+    if (GT_RULE_REPLAY_URL) renderGtResult();
+    else {
+      renderAlgoResults(stockData);
+      renderDecision(stockData);
+    }
+    const releaseReviewButton = document.getElementById('release-review-open');
+    if (releaseReviewButton) {
+      const card = stockData.score_card;
+      releaseReviewButton.style.display = card?.input_evidence && !card.gt_cutoff_revision?.reanalysis_pending ? '' : 'none';
+    }
     renderFundamentals(stockData.fundamentals);
-    if (stockData.label) fillLabel(stockData.label);
+    if (!IS_INSTRUMENT && !preserveLabel && !labelDirty) {
+      if (stockData.label_status === 'labeled') fillLabel(stockData.label);
+      const reasonField = document.getElementById('ai-label-reason');
+      if (reasonField) {
+        const reason = stockData.label?.reason || '';
+        const note = stockData.group_note || '';
+        const originalNote = note && note !== reason ? '原备注：' + note : '';
+        reasonField.value = [reason, originalNote].filter(Boolean).join('\n\n');
+        savedAiReason = {reason, note, displayed: reasonField.value};
+      }
+    }
     updateDiffHighlights();
     currentStockTags = stockData.tags || [];
     renderTagSelect();
-    document.getElementById('stock-end-date').textContent = stockData.end_date || '-';
     document.getElementById('stock-kline-time').textContent = formatTime(stockData.kline_end_time);
+    document.getElementById('stock-analysis-time').textContent = stockData.analyzed_at ? formatTime(stockData.analyzed_at) : '未分析';
 
-    // 品种库模式 UI 适配
-    if (detailFrom === 'universe') {
-      document.getElementById('end-date-area').style.display = 'none';
-      document.getElementById('label-title').textContent = '人工标注（快照模式）';
-      document.getElementById('snapshot-hint').style.display = 'block';
-      document.getElementById('btn-save').textContent = '保存标注快照';
-    }
+    {% if is_gt_sample and sample_usage != 'test' %}
+    await loadAnnotationReview();
+    {% endif %}
 
     // 如果正在分析中，自动轮询等待完成
-    if (stockData.status === 'analyzing' || stockData.status === 'pending') {
+    if (stockData.status === 'analyzing' || (stockData.status === 'pending' && stockData.analysis_task_id)) {
       startAnalyzePoll();
     }
   } catch(e) { showToast(e.message, 'error'); }
+}
+
+function reanalysisBlockedReason() {
+  if (IS_INSTRUMENT && stockData && stockData.monitoring_state!=='enabled') return '该品种已暂停或移除，请先恢复扫描。';
+  if (SECURITY_SCAN_BLOCKED) return '停牌或证券状态证据待核；请使用明确截止时间的历史分析';
+  if (stockData && stockData.replay_unavailable_reason) return stockData.replay_unavailable_reason;
+  if (stockData && stockData.is_gt_sample && stockData.reanalysis_available === false) return '历史行情暂不可用';
+  return '';
+}
+
+function updateReanalysisGuard() {
+  const reason = reanalysisBlockedReason();
+  const button = document.getElementById('btn-reanalyze');
+  if (button) {
+    button.disabled = Boolean(reason || gtReplay?.busy);
+    button.title = reason || (stockData && stockData.is_gt_sample ? '重放本例冻结行情，不使用后续行情' : '按当前行情时间分析');
+  }
+  const note = document.getElementById('analysis-guard-status');
+  note.hidden = !reason;
+  note.textContent = reason;
 }
 
 // ─── 标签下拉多选 ───
 function renderTagSelect() {
   const area = document.getElementById('tag-chips-area');
   area.innerHTML = currentStockTags.map(t =>
-    '<span class="tag-select-chip">' + t +
-    ' <span class="chip-remove" onclick="event.stopPropagation();removeTag(\'' + t.replace(/'/g, "\\'") + '\')">&times;</span></span>'
+    '<span class="tag-select-chip">' + escapeHtml(t) +
+    ' <span class="chip-remove" onclick="event.stopPropagation();removeTag(\'' + inlineText(t) + '\')">&times;</span></span>'
   ).join('');
   renderTagDropdownItems('');
 }
@@ -328,13 +769,13 @@ function renderTagDropdownItems(filter) {
   const filtered = tagNames.filter(n => !lowerFilter || n.toLowerCase().includes(lowerFilter));
   let html = filtered.map(name => {
     const selected = currentStockTags.includes(name);
-    return '<div class="tag-dropdown-item' + (selected ? ' selected' : '') + '" onclick="event.stopPropagation();toggleTagItem(\'' + name.replace(/'/g, "\\'") + '\')">' +
-      '<span>' + (selected ? '&#10003; ' : '') + name + '</span></div>';
+    return '<div class="tag-dropdown-item' + (selected ? ' selected' : '') + '" onclick="event.stopPropagation();toggleTagItem(\'' + inlineText(name) + '\')">' +
+      '<span>' + (selected ? '&#10003; ' : '') + escapeHtml(name) + '</span></div>';
   }).join('');
 
   // 如果输入了新内容且不在已有列表中
   if (filter && !tagNames.some(n => n.toLowerCase() === lowerFilter)) {
-    html += '<div class="tag-dropdown-create" onclick="event.stopPropagation();createAndAddTag(\'' + filter.replace(/'/g, "\\'") + '\')">+ 创建标签 "' + filter + '"</div>';
+    html += '<div class="tag-dropdown-create" onclick="event.stopPropagation();createAndAddTag(\'' + inlineText(filter) + '\')">+ 创建标签 "' + escapeHtml(filter) + '"</div>';
   }
 
   if (!html) {
@@ -433,88 +874,305 @@ document.addEventListener('click', function(e) {
   }
 });
 
-// 加载列表（用于上下切换）— 根据来源使用不同的筛选条件和 API
-var detailFrom = sessionStorage.getItem('stockDetailFrom') || 'stocks';
+// 上下切换沿用入口列表的全部筛选条件和全局排序。
+var detailFrom = IS_GT_SAMPLE?'stocks':IS_INSTRUMENT?'universe':(new URLSearchParams(location.search).get('from_page') || sessionStorage.getItem('stockDetailFrom') || 'stocks');
 
 async function loadStockList() {
   try {
     if (detailFrom === 'universe') {
-      // 从品种库进入：使用 universeFilter 和对应的 API
-      const saved = sessionStorage.getItem('universeFilter');
-      let tab = 'focused';
-      const filterDims = {};
-      let search = '';
-      if (saved) {
-        const f = JSON.parse(saved);
-        if (f.tab) tab = f.tab;
-        if (f.search) search = f.search;
-        ['dl','pt','lk','sf','ty','dn'].forEach(function(dim) { if (f[dim]) filterDims[dim] = f[dim]; });
+      stockList=[];
+      const params=new URLSearchParams({page_size:'100'});
+      try{
+        const saved=JSON.parse(sessionStorage.getItem('scanUniverseFilter')||'null');
+        if(saved){
+          for(const key of ['state','search','tag','market','opportunity'])if(saved[key])params.set(key,saved[key]);
+          if(saved.errors===true)params.set('errors','true');
+        }
+      }catch(e){}
+      let listPage=1;
+      while(true){
+        params.set('page',listPage);
+        const data=await api('/api/scanner/instruments?'+params.toString());
+        stockList.push(...data.items);
+        if(listPage>=data.total_pages)break;
+        listPage++;
       }
-      const monitorTabs = new Set(['watching', 'focused', 'holding']);
-      const base = monitorTabs.has(tab) ? '/api/monitor' : '/api/universe';
-      const params = ['watch_status=' + tab, 'page_size=9999'];
-      if (search) params.push('search=' + encodeURIComponent(search));
-      Object.keys(filterDims).forEach(function(dim) { params.push(dim + '=' + encodeURIComponent(filterDims[dim])); });
-      const data = await api(base + '/stocks?' + params.join('&'));
-      stockList = data.items || [];
     } else {
-      // 从标注列表进入
-      let url = '/api/stocks';
-      const params = ['page_size=9999'];
-      const saved = sessionStorage.getItem('stockFilter');
-      if (saved) {
-        const f = JSON.parse(saved);
-        if (f.tag) params.push('tag=' + encodeURIComponent(f.tag));
-        if (f.label_status) params.push('label_status=' + f.label_status);
-        if (f.market) params.push('market=' + f.market);
-      }
-      url += '?' + params.join('&');
-      const data = await api(url);
-      stockList = data.items || [];
+      stockList = await loadGTRows();
     }
   } catch(e) {}
 }
 
-function renderEffectiveGrades(data) {
-  // 显示有效评级（人工优先>算法），与列表保持一致
-  const dims = ['dl','pt','lk','sf','ty','dn'];
-  const labels = {dl:'DL',pt:'PT',lk:'LK',sf:'SF',ty:'TY',dn:'DN'};
-  const el = document.getElementById('effective-grades');
-  el.innerHTML = dims.map(d => {
-    const grade = data[d + '_grade'] || '-';
-    return '<span class="text-xs">' + labels[d] + ':' + gradeTag(grade) + '</span>';
+let releaseReviewData = null;
+const releaseIntervalLabels = {release:'释放区间',adjustment:'释放后的调整',ty_at_adjustment_end:'调整尾部TY',post_release_structure:'释放后的新独立结构'};
+async function openReleaseReview() {
+  const dialog = document.getElementById('release-review-dialog');
+  document.getElementById('release-review-feedback').textContent = '';
+  try {
+    releaseReviewData = await api('/api/stocks/' + STOCK_ID + '/release-review');
+    renderReleaseReview();
+    if (!dialog.open) dialog.showModal();
+  } catch(e) { showToast(e.message,'error'); }
+}
+function renderReleaseReview() {
+  const d=releaseReviewData, dataset=d.input_evidence.dataset, phase=d.review.evidence || {};
+  const chartUrl='/api/stocks/'+encodeURIComponent(STOCK_ID)+'/release-review-chart?input_sha256='+encodeURIComponent(d.input_evidence.sha256);
+  document.getElementById('release-review-chart-link').href=chartUrl;
+  document.getElementById('release-review-chart').src=chartUrl;
+  const stateNames={pending:'待证',rejected:'不满足',verified:'已人工核验',revoked:'已撤回'};
+  const status=d.last_applies ? stateNames[d.last_state] : '待证';
+  document.getElementById('release-review-meta').innerHTML = '<p>当前状态：' + escapeHtml(status || '待证') + '；SF：' + escapeHtml(d.grade_sf || '待定') + '</p>' +
+    '<p>事件 ID：' + escapeHtml(d.event_id) + '</p><p>冻结数据：' + dataset.bars.length + ' 根；截止：' + escapeHtml(dataset.cutoff || '-') + '</p><p>K线指纹：' + escapeHtml(d.input_evidence.sha256) + '</p>' +
+    (!d.last_applies && d.last_review_id ? '<p class="text-amber-700">行情或事件已有变化，之前的核验不能用于本次输入。</p>' : '') +
+    (!d.review.required ? '<p>当前没有待复核的释放条件，可查看历史记录。</p>' : '');
+  document.getElementById('release-review-bars').innerHTML='<table class="w-full text-xs"><thead><tr><th>编号</th><th>时间</th><th>开</th><th>高</th><th>低</th><th>收</th></tr></thead><tbody>' + dataset.bars.map(b=>'<tr>'+[b.id,b.time,...['Open','High','Low','Close'].map(k=>Number(b[k]).toFixed(4))].map(v=>'<td class="p-1 whitespace-nowrap">'+escapeHtml(String(v))+'</td>').join('')+'</tr>').join('')+'</tbody></table>';
+  const names=['release'];
+  if (d.grade_sf==='2nd') names.push('adjustment','ty_at_adjustment_end');
+  if (d.review.reset_required) names.push('post_release_structure');
+  const observed=d.algorithm_intervals || {}, ty=observed.ty || {}, dl=observed.dl || {}, dn=observed.dn || {};
+  document.getElementById('release-review-boundary-hint').textContent = '编号范围0–'+(dataset.bars.length-1)+'。本次算法TY：'+(ty.squeeze_start_idx ?? '-')+'–'+(ty.squeeze_end_idx ?? '-')+'；DL：'+(dl.structure_start_idx ?? '-')+'–'+(dl.structure_end_idx ?? '-')+'；启动：'+(Number.isInteger(dn.trigger_idx) && dn.trigger_idx>=0 ? dn.trigger_idx : '未出现')+'。请按图形确认释放与调整边界。';
+  document.getElementById('release-review-intervals').innerHTML=names.map(name=>{
+    const value=phase[name] || {};
+    return '<tr><td class="py-2">'+releaseIntervalLabels[name]+'</td>'+['start_bar','end_bar'].map((key,i)=>'<td class="p-1"><input type="number" min="0" max="'+(dataset.bars.length-1)+'" step="1" name="'+name+'_'+key+'" aria-label="'+releaseIntervalLabels[name]+(i?'结束编号':'起始编号')+'" class="w-28" value="'+(Number.isInteger(value[key]) ? value[key] : '')+'"></td>').join('')+'</tr>';
   }).join('');
+  const form=document.getElementById('release-review-form'), human=phase.human_review || {};
+  form.elements.state.value=['pending','rejected','verified'].includes(phase.review_state) ? phase.review_state : 'pending';
+  for(const key of ['reviewer','source_ref','note']) form.elements[key].value=human[key] || '';
+  document.getElementById('release-review-fields').disabled=!d.review.required;
+  document.getElementById('release-review-revoke').disabled=!(d.last_applies && d.last_state==='verified');
+  document.getElementById('release-review-history').innerHTML=d.history.length ? d.history.map(h=>'<div class="border-b py-2"><p>'+escapeHtml(h.created_at)+' · '+escapeHtml(stateNames[h.state])+' · '+escapeHtml(h.reviewer)+'</p><p>来源：'+escapeHtml(h.source_ref)+'；说明：'+escapeHtml(h.note || '-')+'</p><p class="break-all">事件：'+escapeHtml(h.event_id)+'；K线指纹：'+escapeHtml(h.input_sha256)+'</p><a class="text-blue-600" target="_blank" rel="noopener" href="/api/stocks/'+encodeURIComponent(STOCK_ID)+'/release-review/'+encodeURIComponent(h.id)+'/evidence">查看该次复核冻结证据</a>'+(h.chart_available ? ' <a class="text-blue-600 ml-3" target="_blank" rel="noopener" href="/api/stocks/'+encodeURIComponent(STOCK_ID)+'/release-review/'+encodeURIComponent(h.id)+'/chart">复核时图表</a>' : '')+'</div>').join('') : '<p class="text-gray-500">暂无人工复核记录</p>';
+}
+async function submitReleaseReview(state) {
+  const d=releaseReviewData, form=document.getElementById('release-review-form'), intervals={};
+  const names=['release','adjustment','ty_at_adjustment_end','post_release_structure'];
+  for(const name of names) {
+    const a=form.elements[name+'_start_bar'],b=form.elements[name+'_end_bar'];
+    if(!a || !b || (!a.value && !b.value)) continue;
+    if(a.value==='' || b.value==='') throw new Error('每个区间需同时填写起始与结束编号');
+    intervals[name]={start_bar:Number(a.value),end_bar:Number(b.value)};
+  }
+  await api('/api/stocks/'+STOCK_ID+'/release-review',{method:'POST',body:JSON.stringify({
+    state,input_sha256:d.input_evidence.sha256,event_id:d.event_id,expected_review_id:d.last_review_id,
+    reviewer:form.elements.reviewer.value,source_ref:form.elements.source_ref.value,note:form.elements.note.value,
+    intervals:state==='revoked' ? {} : intervals
+  })});
+  stockData=await api(STOCK_DETAIL_URL);
+  renderAlgoResults(stockData);
+  renderDecision(stockData);
+  updateDiffHighlights();
+  releaseReviewData=await api('/api/stocks/'+STOCK_ID+'/release-review');
+  renderReleaseReview();
+  document.getElementById('release-review-feedback').textContent=state==='revoked' ? '已撤回核验，证据恢复待复核；原审计记录保留。' : '复核已保存。请重新分析更新扫描结果。';
+}
+async function saveReleaseReview(event) {
+  event.preventDefault();
+  const button=document.getElementById('release-review-save'); button.disabled=true;
+  try { await submitReleaseReview(document.getElementById('release-review-form').elements.state.value); }
+  catch(e){document.getElementById('release-review-feedback').textContent=e.message;}
+  finally{button.disabled=false;}
+}
+async function revokeReleaseReview() {
+  try{await submitReleaseReview('revoked');}
+  catch(e){document.getElementById('release-review-feedback').textContent=e.message;}
 }
 
-function renderAlgoResults(data) {
+function renderDecision(data) {
+  const d = data.decision;
+  const panel = document.getElementById('decision-evidence');
+  const alert = document.getElementById('alert-decision');
+  if (data.score_card && data.score_card.gt_cutoff_revision && data.score_card.gt_cutoff_revision.reanalysis_pending) {
+    panel.style.display = 'none';
+    alert.textContent = '本例尚未执行对应模式分析，暂无提醒判定。';
+    return;
+  }
+  panel.style.display = d ? '' : 'none';
+  alert.textContent = '';
+  if (!d) return;
+  const kind = {trade:'达到交易提醒条件',candidate:'候选，尚未达到交易提醒条件',none:'未达到候选条件'};
+  alert.textContent = '提醒条件：' + (kind[d.alert.classification] || '待复核');
+  if (d.policy_difference) alert.textContent += '。分析建议与提醒使用不同策略，分析建议不直接触发提醒。';
+  if (d.alert.unmet_conditions.length) alert.textContent += '（' + d.alert.reason + '）';
+  const source = data.score_card && data.score_card.input_evidence;
+  const dataset = source && source.dataset;
+  let html = '<p>模式：' + escapeHtml(d.mode === 'standard' ? '标准模式' : '待实现模式') +
+    '；规则状态：' + (d.verification_status === 'standard_release_evidence_guard_active_other_rules_pending' ? '必要条件C否决及释放证据保护已启用；其余规则待核验' : (d.verification_status === 'standard_C_veto_verified_other_rules_pending' ? '必要条件C否决已核验；其余规则待核验' : '现有策略，待课程核验')) + '</p>' +
+    '<p class="mt-1">分析策略：' + escapeHtml(d.analysis.strategy_version) +
+    '；提醒策略：' + escapeHtml(d.alert.strategy_version) + '</p>' +
+    '<p class="mt-1">数据时间：' + escapeHtml(d.evidence.data_time || '-') + '</p>';
+  if (d.evidence.platform_tests) html += '<p class="mt-2">' + escapeHtml(d.evidence.platform_tests.note) + '</p>';
+  const platformReview = d.analysis.platform_review;
+  if (platformReview && platformReview.required) {
+    html += '<p class="mt-2">平台恢复：待人工复核；原评级保留，暂停交易资格。' +
+      '激活侧：' + escapeHtml(platformReview.active_side === 'support' ? '支撑' : '阻力') +
+      '；实体穿越：' + escapeHtml(String(platformReview.body_penetrations)) +
+      '；原恢复计数：' + escapeHtml(String(platformReview.legacy_post_pen_tests)) +
+      '。' + escapeHtml(platformReview.issues.join('；')) + '</p>';
+  }
+  const releaseReview = d.analysis.release_review;
+  if (releaseReview && releaseReview.required) {
+    html += '<p class="mt-2">释放阶段：' + (releaseReview.status === 'verified' ? '边界证据已人工核验' : (releaseReview.status === 'rejected' ? '人工确认不满足' : '边界证据待人工复核')) +
+      '；' + escapeHtml(d.analysis.reason || '') + '</p>';
+  }
+  if (dataset) {
+    html += '<p class="mt-2">已冻结本次分析的 ' + dataset.bars.length + ' 根小时K线；下表显示最后10根，编号与分析区间一致。</p>' +
+      '<div class="overflow-x-auto mt-2"><table class="w-full text-xs"><thead><tr><th>编号</th><th>时间</th><th>开</th><th>高</th><th>低</th><th>收</th></tr></thead><tbody>';
+    html += dataset.bars.slice(-10).map(b => '<tr>' + [b.id,b.time,...[b.Open,b.High,b.Low,b.Close].map(v => Number(v).toFixed(4))].map(v => '<td class="px-2 py-1 whitespace-nowrap">' + escapeHtml(String(v)) + '</td>').join('') + '</tr>').join('');
+    html += '</tbody></table></div>';
+  } else html += '<p class="mt-2">这条历史结果未保存原始K线，保留已有图表和分析依据。</p>';
+  document.getElementById('decision-evidence-content').innerHTML = html;
+}
+
+function dimensionReasoningHtml(key, result, separator = '; ') {
+  const messages = result && Array.isArray(result.reasoning) ? result.reasoning : [];
+  const isLegacyChronology = text => key === 'PT' && typeof text === 'string' &&
+    text.includes('最后一次测试(') && text.includes('TY/DN(') && text.includes('缺乏充分调整');
+  const legacy = messages.filter(isLegacyChronology);
+  if (!legacy.length) return escapeHtml(messages.join(separator));
+  const current = messages.filter(text => !isLegacyChronology(text));
+  return escapeHtml(current.join(separator)) +
+    '<div class="text-amber-700">历史时序提示尚未复核：旧间隔计算不能证明调整不足，不能作为评级或交易依据。</div>' +
+    '<details><summary>原始历史提示（仅供追溯）</summary>' +
+    escapeHtml(legacy.join('; ')) + '</details>';
+}
+
+function selectedSystemData() {
+  if (!GT_RULE_REPLAY_URL) return stockData;
+  const replay = gtReplay?.current;
+  return {
+    ...stockData,
+    score_card: replay?.score_card || null,
+    decision: null,
+    replayGrades: replay?.grades || {},
+  };
+}
+
+function renderGtChart(current) {
+  if (!current || !gtReplay?.input_sha) return;
+  const area = document.getElementById('chart-image-area');
+  let panel = area.querySelector('[data-gt-chart-view]');
+  if (!panel) {
+    const template = document.getElementById('gt-chart-template');
+    area.replaceChildren(template.content.cloneNode(true));
+    panel = area.querySelector('[data-gt-chart-view]');
+  }
+  const url = GT_RULE_REPLAY_URL + '/chart?input_sha=' + encodeURIComponent(gtReplay.input_sha);
+  window.GtChartView.setUrls(panel, url + '&view=blind', url);
+}
+
+function gtBasisKey() {
+  const current = gtReplay?.current;
+  if (!current || !gtReplay?.input_sha) return null;
+  const {bar, direction, entry_sha} = current.prediction;
+  return JSON.stringify([gtReplay.input_sha, current.release, entry_sha, bar, direction]);
+}
+
+function updateGtBasisStatus() {
+  const state = gtBasis?.key === gtBasisKey() ? gtBasis : null;
+  const status = document.getElementById('gt-basis-status');
+  const retry = document.getElementById('gt-basis-retry');
+  status.textContent = state?.loading ? '正在读取判据…' : state?.error || '';
+  retry.hidden = !state || state.loading || (!state.missing && !state.error);
+}
+
+async function loadGtBasis(replay = false) {
+  const key = gtBasisKey();
+  if (!key || (!replay && gtBasis?.key === key) || (replay && gtBasis?.key === key && gtBasis.loading)) return;
+  const state = {key, loading:true, lines:null, missing:false, error:''};
+  gtBasis = state;
+  updateGtBasisStatus();
+  try {
+    const params = new URLSearchParams({input_sha:gtReplay.input_sha});
+    const source = replay ? '/basis?' : '/cached-basis?';
+    const details = await api(GT_RULE_REPLAY_URL + source + params, {timeoutMs:replay ? 1200000 : 30000});
+    state.lines = details.lines;
+    state.missing = details.cached === false;
+  } catch (error) {
+    state.error = error.message;
+  } finally {
+    state.loading = false;
+    if (gtBasis === state && gtBasisKey() === key) renderGtResult();
+  }
+}
+
+function mergedDimensionDetail(key, result, evidence) {
+  if (!evidence) return dimensionReasoningHtml(key, result);
+  const generic = /^(平台测试判为|轮廓判为|释放阶段判为|调整尾部判为|所选冻结收线的动能判为)/;
+  const context = (result?.reasoning || []).filter(text => !evidence.includes(text) &&
+    (!generic.test(text) || /止步|未达/.test(text)));
+  return dimensionReasoningHtml(key, {reasoning: [...context, evidence]}, ' ');
+}
+
+function renderGtResult() {
+  if (!stockData) return;
+  const current = gtReplay?.current;
+  displayedSystemEntry = current?.entry_context ?? null;
+  const result = document.getElementById('algo-results');
+  const status = document.getElementById('gt-replay-status');
+  status.textContent = gtReplay?.error || (gtReplay?.busy ? '评级中…' : '');
+  const data = selectedSystemData();
+  renderGtChart(current);
+  const basis = gtBasis?.key === gtBasisKey() ? gtBasis?.lines : null;
+  renderAlgoResults(data, basis);
+  updateGtBasisStatus();
+  if (current) loadGtBasis();
+  renderDecision(data);
+  updateDiffHighlights();
+  if (!current) {
+    result.textContent = !gtReplay || gtReplay.busy ? '正在读取系统结果…' : '暂无当前评级，请重新分析。';
+  }
+}
+
+async function loadGtReplay() {
+  clearTimeout(gtReplayTimer);
+  const button = document.getElementById('btn-reanalyze');
+  const request = ++gtReplayRequest;
+  const response = await api(GT_RULE_REPLAY_URL);
+  if (request !== gtReplayRequest) return;
+  gtReplay = response;
+  renderGtResult();
+  button.textContent = gtReplay.busy ? '回放中…' : REANALYZE_LABEL;
+  updateReanalysisGuard();
+  if (gtReplay.busy) {
+    button.disabled = true;
+    gtReplayTimer = setTimeout(() => loadGtReplay().catch(error => {
+      showToast(error.message, 'error');
+      gtReplay = null;
+      button.textContent = REANALYZE_LABEL;
+      updateReanalysisGuard();
+    }), 1200);
+  }
+}
+
+function reloadGtReplay() {
+  return loadGtReplay().catch(error => {
+    document.getElementById('gt-replay-status').textContent = error.message;
+  });
+}
+
+function renderAlgoResults(data, basis = null) {
+  if (!data.score_card || data.score_card.gt_cutoff_revision?.reanalysis_pending) {
+    renderChartGrades('system');
+  }
+  document.getElementById('algo-conclusion').textContent = '';
+  const ratingNote = document.getElementById('gt-rating-evidence-note');
+  ratingNote.textContent = '';
+  ratingNote.hidden = true;
+  document.getElementById('algo-position').textContent = '';
+  const copyButton = document.getElementById('copy-algo-button');
+  if (copyButton) copyButton.disabled = !data.score_card;
+  const awaitingRecompute = Boolean(data.score_card && data.score_card.gt_cutoff_revision && data.score_card.gt_cutoff_revision.reanalysis_pending);
+  document.getElementById('algo-title').textContent = '系统结果';
+  if (awaitingRecompute) {
+    document.getElementById('algo-results').textContent = '数据截止已更新，请重新分析。';
+    return;
+  }
   if (!data.score_card) {
-    // 无算法结果时，如果有标注，显示标注摘要
-    if (data.label) {
-      const dims = ['dl','pt','lk','sf','ty','dn'];
-      const labels = {dl:'DL',pt:'PT',lk:'LK',sf:'SF',ty:'TY',dn:'DN'};
-      let html = '<div class="text-xs text-gray-400 mb-2">（历史导入，无算法分析，以下为人工标注）</div>';
-      html += dims.map(d => {
-        const grade = data.label[d+'_grade'] || '-';
-        const note = data.label[d+'_note'] || '';
-        return '<div class="dim-row">' +
-          '<span class="dim-label">' + labels[d] + '</span>' +
-          '<span class="dim-grade">' + gradeTag(grade) + '</span>' +
-          '<span class="algo-detail">' + note + '</span>' +
-        '</div>';
-      }).join('');
-      document.getElementById('algo-results').innerHTML = html;
-      const verdict = data.label.verdict || '';
-      const reason = data.label.reason || '';
-      document.getElementById('algo-conclusion').innerHTML = reason ? '<div>' + reason + '</div>' : '';
-      document.getElementById('algo-position').innerHTML = verdict ? '判断: <b>' + verdict + '</b>' : '';
-    } else {
-      document.getElementById('algo-results').innerHTML = '<div class="text-gray-400">暂无分析结果</div>';
-    }
+    document.getElementById('algo-results').innerHTML = '<div class="text-gray-400">暂无系统分析结果。</div>';
     return;
   }
   const sc = data.score_card;
   const dims = [
-    { key: 'DL', result: sc.dl_result, extra: sc.dl_result ? '(' + sc.dl_result.kline_count + '根)' : '' },
+    { key: 'DL', result: sc.dl_result, extra: Number.isInteger(sc.dl_result?.kline_count) ? '(' + sc.dl_result.kline_count + '根)' : '' },
     { key: 'PT', result: sc.pt_result, extra: '' },
     { key: 'LK', result: sc.lk_result, extra: sc.lk_result && sc.lk_result.pending ? '(待定)' : '' },
     { key: 'SF', result: sc.sf_result, extra: sc.sf_result && sc.sf_result.pending ? '(待定)' : '' },
@@ -522,6 +1180,7 @@ function renderAlgoResults(data) {
     { key: 'DN', result: sc.dn_result, extra: sc.dn_result && sc.dn_result.pending ? '(待定)' : '' },
   ];
 
+  const chartGrades = {};
   const html = dims.map(d => {
     let grade = '-';
     let detail = '';
@@ -531,9 +1190,18 @@ function renderAlgoResults(data) {
       } else {
         grade = d.result.score || '-';
       }
-      if (d.result.reasoning && d.result.reasoning.length) {
-        detail = d.result.reasoning.join('; ');
-      }
+    }
+    const dim = d.key.toLowerCase();
+    chartGrades[dim + '_grade'] = grade;
+    const evidence = ['-', '待核', '待定', '不适用'].includes(grade) ? null : basis?.[dim];
+    const prediction = gtReplay?.current?.prediction;
+    const observation = gtReplay?.current?.[dim + '_observation'];
+    const separateObservation = observation && prediction &&
+      (observation.entry_sha !== prediction.entry_sha || observation[dim] !== prediction.grades[dim]);
+    if (separateObservation && sc.pt_qualification?.status !== 'pending') {
+      detail = grade === '不适用' ? '前置条件未通过，本项不适用。' : '评级对应系统评估收线 K' + (prediction.bar + 1) + '。';
+    } else {
+      detail = mergedDimensionDetail(d.key, d.result, evidence);
     }
     return '<div class="algo-row">' +
       '<span class="dim-label">' + d.key + '</span>' +
@@ -543,10 +1211,36 @@ function renderAlgoResults(data) {
   }).join('');
 
   document.getElementById('algo-results').innerHTML = html;
+  renderChartGrades('system', chartGrades);
+  const evidenceNote = sc.pt_qualification?.status === 'pending' ? sc.rating_evidence_note : null;
+  if (evidenceNote) {
+    ratingNote.textContent = evidenceNote;
+    ratingNote.hidden = false;
+  }
 
   const lines = sc.conclusion_lines || [];
-  document.getElementById('algo-conclusion').innerHTML = lines.map(l => '<div>' + l + '</div>').join('');
-  document.getElementById('algo-position').innerHTML = sc.position_size ? '仓位建议: <b>' + sc.position_size + '</b>' : '';
+  document.getElementById('algo-conclusion').innerHTML = lines.map(l => '<div>' + escapeHtml(l) + '</div>').join('');
+  const analysisPosition = data.decision ? data.decision.analysis.recommendation : sc.position_size;
+  document.getElementById('algo-position').innerHTML = analysisPosition ? '分析建议: <b>' + escapeHtml(analysisPosition) + '</b>' : '';
+  const positionReason = data.decision ? data.decision.analysis.reason : sc.position_reason;
+  if (analysisPosition === '不做' && positionReason) {
+    document.getElementById('algo-position').innerHTML += '<span class="ml-2 text-sm">' + escapeHtml(positionReason) + '</span>';
+  }
+  const releaseReview = data.decision && data.decision.analysis.release_review;
+  if (analysisPosition !== '不做' && releaseReview && releaseReview.manual_review_required) {
+    document.getElementById('algo-position').innerHTML += '<span class="ml-2 text-sm text-amber-700">' + (releaseReview.status === 'verified' ? '释放阶段已人工核验，入场/仓位待复核' : '释放阶段待人工复核') + '</span>';
+  }
+}
+
+function setSavedGrade(field, grade) {
+  field.querySelectorAll('option[data-saved-grade]').forEach(option => option.remove());
+  if (grade && !Array.from(field.options).some(option => option.value === grade)) {
+    const option = new Option(grade + '（历史值）', grade);
+    option.hidden = true;
+    option.dataset.savedGrade = '';
+    field.add(option);
+  }
+  field.value = grade || '';
 }
 
 function fillLabel(label) {
@@ -555,18 +1249,21 @@ function fillLabel(label) {
                       'sf_grade','sf_note','ty_grade','ty_note','dn_grade','dn_note',
                       'verdict','reason']) {
     const el = form.elements[key];
-    if (el && label[key]) el.value = label[key];
+    if (!el) continue;
+    if (el.tagName === 'SELECT') setSavedGrade(el, label[key]);
+    else el.value = label[key] || '';
   }
   updateDiffHighlights();
 }
 
 // 对比算法评级 vs 人工标注，高亮差异
 function updateDiffHighlights() {
-  if (!stockData) return;
+  const data = selectedSystemData();
+  if (!data || IS_INSTRUMENT) return;
   var dims = ['dl','pt','lk','sf','ty','dn'];
   var form = document.getElementById('label-form');
   for (var i = 0; i < dims.length; i++) {
-    var d = dims[i], ag = stockData[d + '_grade'] || '';
+    var d = dims[i], ag = (data.replayGrades || data.decision?.grades || {})[d + '_grade'] || '';
     var sel = form.elements[d + '_grade'], hg = sel ? sel.value : '';
     var ref = document.querySelector('.algo-ref[data-dim="' + d + '"]');
     if (!ref) continue;
@@ -578,56 +1275,92 @@ function updateDiffHighlights() {
 }
 
 function copyFromAlgo() {
-  if (!stockData || !stockData.score_card) return;
+  const data = selectedSystemData();
+  if (!data?.score_card) return;
   const form = document.getElementById('label-form');
-  const gradeMap = {
-    dl_grade: stockData.dl_grade,
-    pt_grade: stockData.pt_grade,
-    lk_grade: stockData.lk_grade,
-    sf_grade: stockData.sf_grade,
-    ty_grade: stockData.ty_grade,
-    dn_grade: stockData.dn_grade,
-  };
+  const gradeMap = data.replayGrades || data.decision?.grades || {};
   for (const [k, v] of Object.entries(gradeMap)) {
-    if (form.elements[k] && v) form.elements[k].value = v;
+    const field = form.elements[k];
+    if (!field || !v) continue;
+    if (field.tagName === 'SELECT' && !Array.from(field.options).some(o => o.value === v)) field.add(new Option(v,v));
+    field.value = v;
   }
-  if (stockData.position_size) {
+  const advice = data.decision ? data.decision.analysis.recommendation : data.score_card.position_size;
+  if (advice) {
     const vmap = {'1R': '1R做', '0.5R': '0.5R做'};
-    const v = vmap[stockData.position_size] || stockData.position_size;
+    const v = vmap[advice] || advice;
     if (form.elements.verdict) form.elements.verdict.value = v;
   }
+  labelDirty = true;
   showToast('已填入算法评分');
   updateDiffHighlights();
 }
 
+let labelDirty = false;
+let savedAiReason = null;
+document.getElementById("label-form")?.addEventListener("input", () => {
+  labelDirty = true;
+});
+window.addEventListener("beforeunload",e=>{if(labelDirty){e.preventDefault();e.returnValue="";}});
+
 async function saveLabel(e) {
   if (e) e.preventDefault();
   const form = document.getElementById('label-form');
-  const data = {};
-  for (const key of ['dl_grade','dl_note','pt_grade','pt_note','lk_grade','lk_note',
-                      'sf_grade','sf_note','ty_grade','ty_note','dn_grade','dn_note',
-                      'verdict','reason']) {
-    data[key] = form.elements[key] ? form.elements[key].value : '';
-  }
+  if (!form) return false;
   const btn = document.getElementById('btn-save');
+  if (btn.disabled) return false;
+  const input = Object.fromEntries(new FormData(form));
+  const data = {...input};
+  const headers = {};
+  if (IS_GT_SAMPLE) {
+    if (!savedAiReason) {
+      showToast('标注还在加载，请稍后再保存', 'error');
+      return false;
+    }
+    if (input.reason === savedAiReason.displayed) {
+      data.reason = savedAiReason.reason;
+    } else if (savedAiReason.note) {
+      if (!reviewState || (reviewState.ai?.reason || '') !== savedAiReason.reason) {
+        showToast('标注已变化，请刷新后再合并理由与备注', 'error');
+        return false;
+      }
+      headers['If-Match'] = '"' + reviewState.label_etag + '"';
+      data.group_note = '';
+    }
+  }
   const isUniverse = detailFrom === 'universe';
   btn.disabled = true; btn.textContent = '保存中...';
   try {
     const url = '/api/stocks/' + STOCK_ID + '/label' + (isUniverse ? '?from_page=universe' : '');
     const result = await api(url, {
-      method: 'PUT', body: JSON.stringify(data)
+      method: 'PUT', headers, body: JSON.stringify(data)
     });
     if (isUniverse && result.new_stock_id) {
-      showToast('标注快照已保存，可在标注列表中查看');
+      showToast('标注快照已保存，可在GT库中查看');
     } else {
-      showToast('标注已保存');
+      showToast(result.corrected_grades ? '已保存，未通过前置条件的后项已设为不适用' : '标注已保存');
     }
-    // 刷新列表数据，确保返回后列表显示最新状态
+    for (const [key, value] of Object.entries(result.corrected_grades || {})) {
+      data[key] = value;
+      if (form.elements[key].value === input[key]) {
+        setSavedGrade(form.elements[key], value);
+        input[key] = value;
+      }
+    }
+    if (!isUniverse) renderChartGrades('label', data);
+    if (savedAiReason) {
+      savedAiReason = {reason:data.reason, note:data.group_note === '' ? '' : savedAiReason.note, displayed:input.reason};
+    }
+    labelDirty = Object.entries(input).some(([key, value]) => form.elements[key].value !== value);
+    {% if is_gt_sample and sample_usage != 'test' %}
+    await loadAnnotationReview();
+    {% endif %}
     await loadStockList();
-  } catch(e) { showToast(e.message, 'error'); }
+    return true;
+  } catch(e) { showToast(e.message, 'error'); return false; }
   finally {
     btn.disabled = false;
-    btn.textContent = isUniverse ? '保存标注快照' : '保存标注';
+    btn.textContent = IS_GT_SAMPLE ? '保存 AI 标注' : '保存标注';
   }
 }
 
@@ -644,25 +1377,66 @@ function startAnalyzePoll() {
   _analyzePollTimer = setInterval(async function() {
     pollCount++;
     try {
-      var data = await api('/api/stocks/' + STOCK_ID);
-      if (data.status !== 'analyzing' && data.status !== 'pending') {
+      var data = await api(STOCK_DETAIL_URL);
+      if (data.status !== 'analyzing' && (data.status !== 'pending' || !data.analysis_task_id)) {
         clearInterval(_analyzePollTimer);
         _analyzePollTimer = null;
-        if (btnReanalyze) { btnReanalyze.disabled = false; btnReanalyze.textContent = '重新分析'; }
+        if (btnReanalyze) { btnReanalyze.textContent = REANALYZE_LABEL; updateReanalysisGuard(); }
         if (btnStop) { btnStop.style.display = 'none'; }
-        window.location.reload();
-      } else if (pollCount >= 60) {
-        clearInterval(_analyzePollTimer);
-        _analyzePollTimer = null;
-        showToast('分析超时，请手动刷新', 'error');
-        if (btnReanalyze) { btnReanalyze.disabled = false; btnReanalyze.textContent = '重新分析'; }
-        if (btnStop) { btnStop.style.display = 'none'; }
+        if (labelDirty) {
+          showToast('分析已结束，未保存的标注已保留；保存后可刷新查看结果');
+        } else { window.location.reload(); }
+      } else if (pollCount === 60) {
+        showToast('任务仍在排队或运行，可在扫描运行页查看进度');
       }
-    } catch(e) {}
+    } catch(e) {
+      if (pollCount % 6 === 0) showToast('暂时无法读取任务状态，正在重试','error');
+    }
   }, 5000);
 }
 
+function openMarketTimeEditor() {
+  if(!stockData)return;
+  document.getElementById('market-time-input').value=(stockData.kline_end_time||stockData.end_date||'').replace(' ','T').slice(0,16);
+  document.getElementById('market-time-error').textContent='';
+  document.getElementById('market-time-dialog').showModal();
+}
+async function saveMarketTime() {
+  const input=document.getElementById('market-time-input');
+  if(!input.reportValidity())return;
+  const error=document.getElementById('market-time-error');error.textContent='';
+  try {
+    const saved=await api('/api/stocks/'+STOCK_ID+'/market-time',{method:'PUT',body:JSON.stringify({end_date:input.value})});
+    if(saved.adjusted)showToast('已取最近可用K线：'+saved.cutoff);
+    document.getElementById('market-time-dialog').close();
+    // The previous chart belongs to a different cutoff.
+    document.getElementById('chart-image-area').innerHTML='<div class="text-center py-12 text-gray-400">等待按新行情时间分析</div>';
+    gtReplay = null;
+    clearTimeout(gtReplayTimer);
+    await loadDetail(true);
+    await reanalyze();
+  } catch(e) {error.textContent=e.message;}
+}
+
 async function reanalyze() {
+  if(!stockData)await loadDetail();
+  if(!stockData){showToast('暂时无法读取样本资料，请稍后重试','error');return;}
+  const blockedReason = reanalysisBlockedReason();
+  if (blockedReason) { showToast(blockedReason,'error'); return; }
+  if (GT_RULE_REPLAY_URL) {
+    const button = document.getElementById('btn-reanalyze');
+    button.disabled = true;
+    button.textContent = '提交中…';
+    try {
+      await api(GT_RULE_REPLAY_URL, {method: 'POST'});
+      await loadGtReplay();
+    } catch (error) {
+      showToast(error.message, 'error');
+      button.textContent = REANALYZE_LABEL;
+      updateReanalysisGuard();
+    }
+    return;
+  }
   const btn = document.getElementById('btn-reanalyze');
   const btnStop = document.getElementById('btn-stop-analyze');
   btn.disabled = true; btn.textContent = '提交中...';
@@ -676,7 +1450,7 @@ async function reanalyze() {
     startAnalyzePoll();
   } catch(e) {
     showToast(e.message, 'error');
-    btn.disabled = false; btn.textContent = '重新分析';
+    btn.textContent = REANALYZE_LABEL; updateReanalysisGuard();
   }
 }
 
@@ -694,11 +1468,12 @@ async function stopAnalyze() {
     }
     // 恢复按钮状态
     btnStop.disabled = false; btnStop.textContent = '停止分析'; btnStop.style.display = 'none';
-    btnReanalyze.disabled = false; btnReanalyze.textContent = '重新分析';
+    btnReanalyze.textContent = REANALYZE_LABEL; updateReanalysisGuard();
     // 隐藏蒙层
     _hideAnalyzingOverlay();
     // 刷新页面
-    window.location.reload();
+    if (labelDirty) { showToast('标注尚未保存，保存后可刷新图表'); }
+    else { window.location.reload(); }
   } catch(e) {
     showToast(e.message, 'error');
     btnStop.disabled = false; btnStop.textContent = '停止分析';
@@ -707,7 +1482,7 @@ async function stopAnalyze() {
 
 function _showAnalyzingOverlay() {
   // 图表区蒙层
-  const chart = document.getElementById('chart-area');
+  const chart = document.getElementById('chart-image-area');
   if (chart) {
     const img = chart.querySelector('img');
     if (img) {
@@ -735,7 +1510,12 @@ function _hideAnalyzingOverlay() {
   // 移除图表区蒙层（通过刷新页面恢复原始内容）
   var overlay = document.getElementById('analyzing-overlay');
   if (overlay) {
-    overlay.remove();
+    var previousImage = overlay.querySelector('img');
+    if (previousImage) {
+      previousImage.style.opacity = '';
+      previousImage.alt = 'K线分析图表';
+      overlay.replaceWith(previousImage);
+    } else { overlay.remove(); }
   }
   // 恢复算法结果区
   var algo = document.getElementById('algo-results');
@@ -744,47 +1524,30 @@ function _hideAnalyzingOverlay() {
   }
 }
 
-async function editEndDate() {
-  const current = stockData ? stockData.end_date : '';
-  const newDate = prompt('修改截止日期 (YYYY-MM-DD)', current || '');
-  if (newDate === null) return;
-  try {
-    await api('/api/stocks/' + STOCK_ID, {
-      method: 'PUT',
-      body: JSON.stringify({ end_date: newDate || null })
-    });
-    document.getElementById('stock-end-date').textContent = newDate || '-';
-    if (stockData) stockData.end_date = newDate || null;
-    showToast('截止日期已更新');
-  } catch(e) { showToast(e.message, 'error'); }
-}
-
-function getCurrentIndex() {
-  return stockList.findIndex(s => s.id === STOCK_ID);
-}
-function goPrev() {
-  const idx = getCurrentIndex();
-  if (idx > 0) {
-    var url = '/stocks/' + stockList[idx-1].id;
-    if (detailFrom === 'universe') url += '?from_page=universe';
-    window.location.href = url;
+function goAdjacent(offset) {
+  if (detailFrom === 'stocks') {
+    const target = gtAdjacent(stockList, STOCK_ID, stockData?.kline_end_time, offset);
+    if (target) location.href = gtLibraryDetail(target);
+    return;
   }
+  const index = stockList.findIndex(stock => stock.id === STOCK_ID);
+  const target = index < 0 ? null : stockList[index + offset];
+  if (target) location.href = '/stocks/' + encodeURIComponent(target.id) + '?from_page=' + encodeURIComponent(detailFrom);
 }
-function goNext() {
-  const idx = getCurrentIndex();
-  if (idx < stockList.length - 1) {
-    var url = '/stocks/' + stockList[idx+1].id;
-    if (detailFrom === 'universe') url += '?from_page=universe';
-    window.location.href = url;
-  }
-}
+function goPrev() { goAdjacent(-1); }
+function goNext() { goAdjacent(1); }
 
 // 快捷键
 document.addEventListener('keydown', function(e) {
-  if (e.ctrlKey && e.key === 's') { e.preventDefault(); saveLabel(); }
+  if (!IS_INSTRUMENT && e.ctrlKey && e.key === 's') {
+    e.preventDefault();
+    const humanForm = e.target.closest('#human-review-form');
+    if (humanForm) humanForm.requestSubmit();
+    else saveLabel();
+  }
   if (e.key === 'ArrowLeft' && !e.target.matches('input,select,textarea')) { e.preventDefault(); goPrev(); }
   if (e.key === 'ArrowRight' && !e.target.matches('input,select,textarea')) { e.preventDefault(); goNext(); }
-  if (e.ctrlKey && e.key === 'Enter') { e.preventDefault(); saveLabel().then(goNext); }
+  if (!IS_INSTRUMENT && e.ctrlKey && e.key === 'Enter' && !e.target.closest('#human-review-form')) { e.preventDefault(); saveLabel().then(saved=>{if(saved)goNext();}); }
 });
 
 // 设置返回链接
@@ -796,18 +1559,28 @@ document.addEventListener('keydown', function(e) {
   }
 })();
 
-loadAllTags().then(() => loadDetail());
+{% if is_gt_sample and sample_usage != 'test' %}
+</script>
+{% include 'gt_annotation_review_scripts.html' %}
+<script>
+{% endif %}
+loadAllTags().then(async () => {
+  await loadDetail();
+  if (GT_RULE_REPLAY_URL) await reloadGtReplay();
+});
 loadStockList();
 
 function formatTime(iso) {
   if (!iso) return '-';
   try {
     const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso.slice(0,16).replace('T',' ');
+    const yyyy = d.getFullYear();
     const mm = String(d.getMonth()+1).padStart(2,'0');
     const dd = String(d.getDate()).padStart(2,'0');
     const hh = String(d.getHours()).padStart(2,'0');
     const mi = String(d.getMinutes()).padStart(2,'0');
-    return mm + '-' + dd + ' ' + hh + ':' + mi;
+    return yyyy + '-' + mm + '-' + dd + ' ' + hh + ':' + mi;
   } catch(e) { return iso.slice(0,16).replace('T',' '); }
 }
 

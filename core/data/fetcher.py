@@ -4,6 +4,7 @@
 支持 A股/港股/美股 小时级 K 线数据的智能增量获取与本地缓存。
 通过股票代码自动识别市场，按市场分目录缓存。
 """
+import re
 import os
 import time
 import logging
@@ -23,7 +24,30 @@ logger = logging.getLogger(__name__)
 #   - 自动检测本地代理 → 设置 HTTPS_PROXY/HTTP_PROXY（让所有库都走代理）
 #   - 设置 NO_PROXY 让国内域名绕过代理直连
 
+def _system_proxies() -> dict:
+    """Read macOS proxy settings independently of NO_PROXY environment overrides.
+
+    urllib's default discovery stops reading system settings once NO_PROXY alone
+    makes its environment result nonempty. Domestic bypasses must not disable
+    the user's configured overseas HTTP route.
+    """
+    import sys
+    import urllib.request
+    if sys.platform != 'darwin':
+        return {}
+    reader = getattr(urllib.request, 'getproxies_macosx_sysconf', None)
+    if reader is None:
+        return {}
+    try:
+        values = reader()
+        return {key: value for key, value in values.items()
+                if key in ('http', 'https') and isinstance(value, str) and value}
+    except (OSError, ValueError):
+        return {}
+
+
 _DOMESTIC_NO_PROXY = (
+    'localhost,127.0.0.1,::1,open.feishu.cn,'
     'eastmoney.com,push2his.eastmoney.com,push2.eastmoney.com,'
     'sinajs.cn,sina.com.cn,quotes.sina.cn,'
     'baostock.com'
@@ -37,23 +61,28 @@ else:
 # 自动检测本地代理并设置环境变量（让 yfinance/curl-cffi 等所有库都能走代理）
 if not (os.environ.get('HTTPS_PROXY') or os.environ.get('HTTP_PROXY')
         or os.environ.get('https_proxy') or os.environ.get('http_proxy')):
-    import socket as _socket
-    for _port in (7890, 10809, 1080):
-        try:
-            _s = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
-            _s.settimeout(0.3)
-            _result = _s.connect_ex(('127.0.0.1', _port))
-            _s.close()
-            if _result == 0:
-                _proxy_url = f'http://127.0.0.1:{_port}'
-                os.environ['HTTPS_PROXY'] = _proxy_url
-                os.environ['HTTP_PROXY'] = _proxy_url
-                logger.info(f"自动检测到本地代理 {_proxy_url}, 已设置 HTTPS_PROXY/HTTP_PROXY "
-                            f"(国内域名通过 NO_PROXY 绕过)")
-                break
-        except Exception:
-            continue
-
+    _system_route = _system_proxies()
+    if _system_route:
+        for _scheme, _route in _system_route.items():
+            os.environ[_scheme.upper() + '_PROXY'] = _route
+        logger.info("已读取 macOS 系统代理，国内域名继续由 NO_PROXY 直连")
+    else:
+        import socket as _socket
+        for _port in (7890, 10809, 1080):
+            try:
+                _s = _socket.socket(_socket.AF_INET, _socket.SOCK_STREAM)
+                _s.settimeout(0.3)
+                _result = _s.connect_ex(('127.0.0.1', _port))
+                _s.close()
+                if _result == 0:
+                    _proxy_url = f'http://127.0.0.1:{_port}'
+                    os.environ['HTTPS_PROXY'] = _proxy_url
+                    os.environ['HTTP_PROXY'] = _proxy_url
+                    logger.info(f"自动检测到本地代理 {_proxy_url}, 已设置 HTTPS_PROXY/HTTP_PROXY "
+                                f"(国内域名通过 NO_PROXY 绕过)")
+                    break
+            except Exception:
+                continue
 
 # ─── API 请求节流 ───
 # 记录各数据源上次请求时间，控制请求间隔避免被限流
@@ -195,7 +224,8 @@ def detect_market(symbol: str) -> str:
 
 def _get_data_dir() -> Path:
     """获取数据缓存根目录"""
-    data_dir = Path(__file__).resolve().parent.parent.parent / 'data'
+    default_dir = Path(__file__).resolve().parent.parent.parent / 'data'
+    data_dir = Path(os.environ.get('ZQ_KLINE_DATA_DIR',os.environ.get('ZQ_DATA_DIR',str(default_dir)))).expanduser().resolve()
     data_dir.mkdir(parents=True, exist_ok=True)
     return data_dir
 
@@ -209,6 +239,62 @@ def _cache_path(symbol: str) -> Path:
 
 
 # ─── 智能增量获取（主入口）───
+
+def validate_hourly_data(df: pd.DataFrame) -> pd.DataFrame:
+    """Reject malformed source data before it can become a successful cache."""
+    required = ['Open', 'High', 'Low', 'Close', 'Volume']
+    if df is None or df.empty:
+        raise ValueError("行情接口返回空数据")
+    if not isinstance(df.index, pd.DatetimeIndex):
+        raise ValueError("行情缺少有效的日期时间索引")
+    df = df[required].copy().sort_index()
+    if df.index.tz is not None:
+        df.index = df.index.tz_localize(None)
+    if df.index.isna().any() or (df.index < pd.Timestamp('1990-01-01')).any():
+        raise ValueError("行情时间戳异常（包含无效日期或1970年数据），需重新获取")
+    df = df[~df.index.duplicated(keep='last')]
+    for col in required:
+        df[col] = pd.to_numeric(df[col], errors='coerce')
+    df = df.dropna(subset=required)
+    if df.empty:
+        raise ValueError("行情没有完整的OHLCV记录")
+    invalid = ((df[['Open', 'High', 'Low', 'Close']] <= 0).any(axis=1)
+               | (df['Volume'] < 0)
+               | (df['High'] < df[['Open', 'Close', 'Low']].max(axis=1))
+               | (df['Low'] > df[['Open', 'Close', 'High']].min(axis=1)))
+    if invalid.any():
+        raise ValueError("行情价格或成交量异常")
+    if len(df) > 5 and df.index.to_series().diff().median() > pd.Timedelta(hours=20):
+        raise ValueError("接口返回日线，不能用于小时K线分析")
+    return df
+
+
+def _select_hourly_data(df, start_dt, end_dt, bars):
+    data = validate_hourly_data(df)
+    data = data[(data.index >= start_dt) & (data.index <= end_dt)].tail(bars)
+    if len(data) < min(bars, 30):
+        raise ValueError(f"请求区间 {start_dt:%Y-%m-%d} ~ {end_dt:%Y-%m-%d} "
+                         f"有效小时K线不足：{len(data)}根（至少需要{min(bars, 30)}根）")
+    return data
+
+
+def _regular_session_data(df, market):
+    """Keep exchange-local regular-session bars, including closing labels."""
+    from web.services.market_clock import calendar
+    zone='America/New_York' if market=='us' else 'Asia/Hong_Kong'
+    if df.index.tz is not None:
+        df=df.copy()
+        df.index=df.index.tz_convert(zone).tz_localize(None)
+    df=validate_hourly_data(df)
+    stamps=df.index.tz_localize(zone).tz_convert('UTC').floor('min')
+    keep=pd.Series(False,index=range(len(df)))
+    for year in set(stamps.year):
+        cal=calendar(market,int(year))
+        keep |= pd.Series(stamps.isin(cal.minutes) | (stamps-pd.Timedelta(minutes=1)).isin(cal.minutes))
+    filtered=df[keep.to_numpy()]
+    if filtered.empty:raise ValueError('数据源没有交易时段内的小时K线，请尝试其他源')
+    return filtered
+
 
 def fetch_kline_smart(symbol: str,
                       end_date: str = None,
@@ -229,20 +315,24 @@ def fetch_kline_smart(symbol: str,
     Returns:
         DataFrame(Open, High, Low, Close, Volume)，索引为 DatetimeIndex
     """
+    if not re.fullmatch(r'[A-Za-z0-9.^-]{1,20}', symbol):
+        raise ValueError('股票代码格式无效')
+    if bars < 1:
+        raise ValueError('bars必须大于0')
     market = detect_market(symbol)
 
     # 计算截止时间
     if end_date is None:
-        end_dt = datetime.now()
+        from zoneinfo import ZoneInfo
+        end_dt = datetime.now(ZoneInfo('America/New_York' if market == 'us' else 'Asia/Shanghai')).replace(tzinfo=None)
     else:
-        end_dt = datetime.strptime(end_date, '%Y-%m-%d')
-    # 设置到当天收盘时间
-    if market == 'cn':
-        end_dt = end_dt.replace(hour=15, minute=0, second=0, microsecond=0)
-    elif market == 'hk':
-        end_dt = end_dt.replace(hour=16, minute=0, second=0, microsecond=0)
-    else:
-        end_dt = end_dt.replace(hour=16, minute=0, second=0, microsecond=0)
+        end_dt = datetime.fromisoformat(end_date)
+        if end_dt.tzinfo is not None:
+            from zoneinfo import ZoneInfo
+            end_dt=end_dt.astimezone(ZoneInfo('America/New_York' if market=='us' else 'Asia/Shanghai')).replace(tzinfo=None)
+    # Date-only cutoffs mean the exchange close; explicit time cutoffs never include later bars.
+    if end_date is None or len(end_date)==10:
+        end_dt = end_dt.replace(hour=15 if market=='cn' else 16,minute=0,second=0,microsecond=0)
 
     # 从目标根数反推需要的自然天数（加余量）
     bars_per_day = _BARS_PER_DAY.get(market, 4)
@@ -262,111 +352,29 @@ def fetch_kline_smart(symbol: str,
 
     cache_file = _cache_path(symbol)
 
-    # ─── 港股/美股：支持增量获取 ───
+    # 港股/美股：历史日期必须传递给数据源，盘中不复用当天的旧缓存。
     if market in ('hk', 'us'):
         local_df = None
         if cache_file.exists():
             try:
                 local_df = load_from_csv(str(cache_file))
-                if local_df.empty:
-                    local_df = None
-            except Exception:
-                local_df = None
-
-        # 检测本地缓存是否为日线数据（相邻时间差中位数 > 20小时 → 日线）
-        _is_daily_cache = False
-        if local_df is not None and len(local_df) > 5:
-            time_diffs = local_df.index.to_series().diff().dropna()
-            median_hours = time_diffs.median().total_seconds() / 3600
-            if median_hours > 20:
-                _is_daily_cache = True
-                logger.warning(f"[{market.upper()}] {symbol} 本地缓存为日线数据(间隔中位数 {median_hours:.0f}h), 将尝试重新拉取小时线")
-
-        if local_df is not None and not _is_daily_cache:
-            local_end = local_df.index[-1]
-            local_start = local_df.index[0]
-            logger.info(f"[{market.upper()}] {symbol} 本地缓存 {len(local_df)} 根, "
-                        f"范围 {local_start.strftime('%Y-%m-%d %H:%M')} ~ {local_end.strftime('%Y-%m-%d %H:%M')}, "
-                        f"请求截止 {end_dt.strftime('%Y-%m-%d %H:%M')}")
-
-            # 本地数据已覆盖截止日期
-            if local_end >= end_dt:
-                available = local_df[local_df.index <= end_dt]
-                if len(available) >= bars:
-                    result = available.tail(bars)
-                    logger.info(f"[{market.upper()}] {symbol} 缓存足够, 直接截取 {len(result)} 根 (渠道: 本地缓存)")
-                    return result
-                logger.info(f"[{market.upper()}] {symbol} 缓存时间足够但仅 {len(available)} 根 < {bars}, 需重新拉取")
-                # 数量不够，走下面的无缓存全量拉取路径
-                local_df = None
-
-            # 有缓存但不够新 → 增量拉取
-            gap_days = (end_dt - local_end).days
-
-            # 优化：如果缓存最新日期已覆盖请求截止日期当天，直接返回缓存
-            # 避免因为时间戳精度问题（如 15:00 vs 16:00）或跨天请求而触发不必要的网络请求
-            if local_end.date() >= end_dt.date():
-                merged = local_df
-                logger.info(f"[{market.upper()}] {symbol} 缓存最新日期 {local_end.strftime('%Y-%m-%d')} 已覆盖请求日期 {end_dt.strftime('%Y-%m-%d')}, 跳过拉取")
-            # 优化：检查 gap 中是否存在交易日（周一~周五）
-            # 纯周末/节假日无新数据，跳过网络请求
-            else:
-                _gap_has_trading_day = False
-                for _d in range(1, gap_days + 1):
-                    if (local_end + timedelta(days=_d)).weekday() < 5:
-                        _gap_has_trading_day = True
-                        break
-
-                if not _gap_has_trading_day and gap_days > 0:
-                    # gap 全是非交易日，无需网络请求
-                    merged = local_df
-                    logger.info(f"[{market.upper()}] {symbol} 差 {gap_days} 天均为非交易日, 跳过拉取")
-                else:
-                    # 需要增量拉取
-                    if gap_days <= 5:
-                        period = '5d'
-                    elif gap_days <= 30:
-                        period = '1mo'
-                    else:
-                        period = '6mo'
-
-                    yahoo_sym = _to_yahoo_symbol(symbol, market)
-                    logger.info(f"[{market.upper()}] {symbol} 缓存差 {gap_days} 天, 增量拉取中...")
-                    new_df = _fetch_hk_us(yahoo_sym, period=period, symbol=symbol, market=market)
-                    if new_df is not None and not new_df.empty:
-                        # 只保留缓存截止时间之后的新数据
-                        new_df = new_df[new_df.index > local_end]
-                        if not new_df.empty:
-                            merged = pd.concat([local_df, new_df])
-                            merged = merged[~merged.index.duplicated(keep='last')].sort_index()
-                            logger.info(f"[{market.upper()}] {symbol} 增量 +{len(new_df)} 根, 合并后共 {len(merged)} 根")
-                        else:
-                            merged = local_df
-                            logger.info(f"[{market.upper()}] {symbol} 无新增数据, 使用本地 {len(merged)} 根")
-                    else:
-                        merged = local_df
-                        logger.warning(f"[{market.upper()}] {symbol} 增量获取失败, 使用本地 {len(merged)} 根")
-
-                    save_to_csv(merged, str(cache_file))
-            result = merged[merged.index <= end_dt].tail(bars)
-            logger.info(f"[{market.upper()}] {symbol} 数据就绪: {len(result)} 根K线, "
-                        f"范围 {result.index[0].strftime('%Y-%m-%d')} ~ {result.index[-1].strftime('%Y-%m-%d')}")
-            return result
-
-        # 无缓存 或 日线缓存需要重拉 → 按需拉取小时线（不多拉）
-        if _is_daily_cache:
-            logger.info(f"[{market.upper()}] {symbol} 清除日线缓存, 重新拉取小时线 (period={_needed_period})...")
-        else:
-            logger.info(f"[{market.upper()}] {symbol} 无本地缓存, 拉取小时线 (period={_needed_period})...")
+                if end_date is None:local_df=_regular_session_data(local_df,market)
+                available = _select_hourly_data(local_df, start_dt, end_dt, bars)
+                if end_date is not None and local_df.index[-1].date() >= end_dt.date() and len(available) >= bars:
+                    return available
+            except ValueError as exc:
+                logger.warning(f"缓存不可用于本次请求: {exc}")
         yahoo_sym = _to_yahoo_symbol(symbol, market)
-        merged = _fetch_hk_us(yahoo_sym, period=_needed_period, symbol=symbol, market=market)
-        if merged is None or merged.empty:
-            raise ValueError(f"未能获取到 {symbol} 的有效数据 (所有数据源均失败)")
-
+        new_df = _fetch_hk_us(yahoo_sym, period=_needed_period, symbol=symbol,
+                              market=market, start_dt=start_dt, end_dt=end_dt, live=end_date is None)
+        if new_df is None:
+            if local_df is not None and end_date is not None:
+                return _select_hourly_data(local_df, start_dt, end_dt, bars)
+            raise ValueError(f"{symbol} 请求区间无有效小时线，数据源不可达或不支持该历史范围")
+        merged = new_df if local_df is None else pd.concat([local_df, new_df])
+        merged = validate_hourly_data(merged)
+        result = _select_hourly_data(merged, start_dt, end_dt, bars)
         save_to_csv(merged, str(cache_file))
-        result = merged[merged.index <= end_dt].tail(bars)
-        logger.info(f"[{market.upper()}] {symbol} 数据就绪: {len(result)} 根K线, "
-                    f"范围 {result.index[0].strftime('%Y-%m-%d')} ~ {result.index[-1].strftime('%Y-%m-%d')}")
         return result
 
     # ─── A股：原有逻辑 ───
@@ -394,7 +402,7 @@ def fetch_kline_smart(symbol: str,
             if len(available) >= bars:
                 result = available.tail(bars)
                 logger.info(f"[CN] {symbol} 缓存足够, 直接截取 {len(result)} 根 (渠道: 本地缓存)")
-                return result
+                return _select_hourly_data(local_df, start_dt, end_dt, bars)
             # 时间覆盖但数量不够 → 跳过增量拉取，直接向前补数据
             logger.info(f"[CN] {symbol} 缓存时间足够但仅 {len(available)} 根 < {bars}, 需向前补充")
             merged = local_df
@@ -417,7 +425,8 @@ def fetch_kline_smart(symbol: str,
                     logger.info(f"[CN] {symbol} 无新增数据, 使用本地 {len(merged)} 根")
             except Exception as e:
                 logger.warning(f"[CN] {symbol} 增量拉取失败: {e}, 使用本地数据")
-                merged = local_df
+                merged = local_df.copy()
+                merged.attrs["refresh_failed"] = True
 
         # 同时检查是否需要往前补数据
         if local_start > start_dt:
@@ -446,7 +455,7 @@ def fetch_kline_smart(symbol: str,
     save_to_csv(merged, str(cache_file))
 
     # 截取截止日期前最近 bars 根
-    result = merged[merged.index <= end_dt].tail(bars)
+    result = _select_hourly_data(merged, start_dt, end_dt, bars)
     logger.info(f"[CN] {symbol} 数据就绪: {len(result)} 根小时K线, "
                 f"范围 {result.index[0].strftime('%Y-%m-%d %H:%M')} ~ {result.index[-1].strftime('%Y-%m-%d %H:%M')}")
 
@@ -504,7 +513,13 @@ def _fetch_cn(symbol: str, start_date: str, end_date: str) -> pd.DataFrame:
     if _check_lib('baostock'):
         sources.append(('baostock', lambda: _fetch_via_baostock(symbol, start_date, end_date)))
 
-    source_name, df = _try_sources(sources)
+    def checked(fetch):
+        df = validate_hourly_data(fetch())
+        df = df[(df.index >= start_dt) & (df.index <= end_dt)]
+        if df.empty:
+            raise ValueError('数据源未覆盖请求的历史区间')
+        return df
+    source_name, df = _try_sources([(name, lambda fn=fn: checked(fn)) for name, fn in sources])
     logger.info(f"  [A股] {symbol} 通过 {source_name} 获取 {len(df)} 根")
     return df
 
@@ -532,7 +547,7 @@ def _fetch_via_akshare(symbol: str, start_date: str, end_date: str) -> pd.DataFr
     return df
 
 
-def _fetch_via_sina(symbol: str, datalen: int = 1500) -> pd.DataFrame:
+def _fetch_via_sina(symbol: str, datalen: int = 1500, *, receipt_dir=None) -> pd.DataFrame:
     """通过 Sina Finance API 获取小时级K线数据（备用源）"""
     import requests
     import json
@@ -548,9 +563,19 @@ def _fetch_via_sina(symbol: str, datalen: int = 1500) -> pd.DataFrame:
     )
 
     resp = requests.get(url, headers={'Referer': 'https://finance.sina.com.cn'}, timeout=15)
+    receipt = None
+    if receipt_dir is not None:
+        from web.services.source_receipts import capture
+        receipt = capture(resp,receipt_dir,url,parameters={'symbol':sina_symbol,'scale':'60','ma':'no','datalen':str(datalen)})
     resp.raise_for_status()
+    df = _parse_sina_chart(resp.text)
+    if receipt is not None:df.attrs['source_receipt_directory']=str(receipt)
+    return df
 
-    text = resp.text
+
+def _parse_sina_chart(text: str) -> pd.DataFrame:
+    """Normalize the saved JSONP with the same code used by the live provider."""
+    import json
     start_idx = text.index('[')
     end_idx = text.rindex(']') + 1
     data = json.loads(text[start_idx:end_idx])
@@ -651,11 +676,12 @@ def _standardize_columns(df: pd.DataFrame) -> pd.DataFrame:
         if old_col in df.columns:
             df.rename(columns={old_col: new_col}, inplace=True)
 
-    if '时间' in df.columns:
-        df['时间'] = pd.to_datetime(df['时间'])
-        df.set_index('时间', inplace=True)
+    time_col = next((c for c in ('时间', '日期', 'datetime', 'date') if c in df.columns), None)
+    if time_col:
+        df[time_col] = pd.to_datetime(df[time_col], errors='raise')
+        df.set_index(time_col, inplace=True)
     elif not isinstance(df.index, pd.DatetimeIndex):
-        df.index = pd.to_datetime(df.index)
+        raise ValueError('数据源缺少日期时间列，不能将行号当作时间')
 
     required = ['Open', 'High', 'Low', 'Close', 'Volume']
     missing = [c for c in required if c not in df.columns]
@@ -682,6 +708,10 @@ def _get_proxies() -> dict:
     if proxy:
         return {'http': proxy, 'https': proxy}
 
+    system = _system_proxies()
+    if system:
+        return system
+
     # 自动探测常见本地代理端口 (Clash:7890, V2Ray:10809, SS:1080)
     import socket
     for port in (7890, 10809, 1080):
@@ -702,7 +732,7 @@ def _get_proxies() -> dict:
 def _to_yahoo_symbol(symbol: str, market: str) -> str:
     """将内部代码转为 Yahoo Finance 代码"""
     if market == 'hk':
-        return f"{int(symbol)}.HK"
+        return f"{int(symbol):04d}.HK"
     return symbol
 
 
@@ -799,6 +829,8 @@ def _parse_yahoo_chart(data: dict, yahoo_symbol: str) -> pd.DataFrame:
         'Volume': ohlc['volume'],
     }, index=pd.to_datetime(timestamps, unit='s'))
 
+    tz = chart.get('meta', {}).get('exchangeTimezoneName', 'America/New_York')
+    df.index = df.index.tz_localize('UTC').tz_convert(tz).tz_localize(None)
     df.index.name = 'datetime'
     for col in ['Open', 'High', 'Low', 'Close', 'Volume']:
         df[col] = pd.to_numeric(df[col], errors='coerce')
@@ -807,7 +839,7 @@ def _parse_yahoo_chart(data: dict, yahoo_symbol: str) -> pd.DataFrame:
     return df
 
 
-def _fetch_yahoo(yahoo_symbol: str, period: str = '6mo') -> pd.DataFrame:
+def _fetch_yahoo(yahoo_symbol: str, period: str = '6mo', start_dt=None, end_dt=None) -> pd.DataFrame:
     """通过 Yahoo Finance v8 API + crumb 认证获取小时K线（query2 优先）"""
     _throttle('yahoo')
     session, crumb = _get_yahoo_session()
@@ -818,6 +850,13 @@ def _fetch_yahoo(yahoo_symbol: str, period: str = '6mo') -> pd.DataFrame:
         'includePrePost': 'false',
         'crumb': crumb,
     }
+
+    if start_dt is not None and end_dt is not None:
+        from zoneinfo import ZoneInfo
+        tz = ZoneInfo('Asia/Hong_Kong' if yahoo_symbol.endswith('.HK') else 'America/New_York')
+        params.pop('range', None)
+        params['period1'] = int(start_dt.replace(tzinfo=tz).timestamp())
+        params['period2'] = int((end_dt + timedelta(days=1)).replace(tzinfo=tz).timestamp())
 
     # 优先 query2（实测更稳定），备选 query1
     last_err = None
@@ -843,13 +882,17 @@ def _fetch_yahoo(yahoo_symbol: str, period: str = '6mo') -> pd.DataFrame:
     raise ValueError(f"Yahoo Finance {yahoo_symbol} 所有端点失败: {last_err}")
 
 
-def _fetch_yahoo_via_yfinance(yahoo_symbol: str, period: str = '6mo') -> pd.DataFrame:
+def _fetch_yahoo_via_yfinance(yahoo_symbol: str, period: str = '6mo', start_dt=None, end_dt=None) -> pd.DataFrame:
     """通过 yfinance 库获取小时K线（Yahoo v8 API 备用）"""
     import yfinance as yf
 
     _throttle('yfinance')
     ticker = yf.Ticker(yahoo_symbol)
-    df = ticker.history(period=period, interval='1h')
+    if start_dt is not None and end_dt is not None:
+        df = ticker.history(start=start_dt.strftime('%Y-%m-%d'),
+                            end=(end_dt + timedelta(days=1)).strftime('%Y-%m-%d'), interval='1h')
+    else:
+        df = ticker.history(period=period, interval='1h')
 
     if df is None or df.empty:
         raise ValueError(f"yfinance 未返回 {yahoo_symbol} 数据")
@@ -1111,7 +1154,7 @@ def _fetch_via_em_us_hourly(symbol: str) -> pd.DataFrame:
         raise ValueError(f"东财美股 {symbol} 过滤非交易时段后无数据")
 
     # 1分钟 → 60分钟重采样
-    hourly = df.resample('1h').agg({
+    hourly = df.resample('1h',offset='30min').agg({
         'Open': 'first', 'High': 'max', 'Low': 'min',
         'Close': 'last', 'Volume': 'sum'
     }).dropna(subset=['Open', 'High', 'Low', 'Close'])
@@ -1173,7 +1216,7 @@ def _fetch_via_em_hk_hourly(symbol: str) -> pd.DataFrame:
 
 
 def _fetch_hk_us(yahoo_symbol: str, period: str = '6mo',
-                 symbol: str = None, market: str = None) -> pd.DataFrame:
+                 symbol: str = None, market: str = None, start_dt=None, end_dt=None, live=False) -> pd.DataFrame:
     """港股/美股小时K线获取 — 多源轮换（国内源优先，Yahoo兜底）"""
     orig_sym = symbol or yahoo_symbol.replace('.HK', '')
     mkt = market or 'us'
@@ -1192,10 +1235,10 @@ def _fetch_hk_us(yahoo_symbol: str, period: str = '6mo',
         sources.append(('efinance', lambda: _fetch_via_efinance_intl(orig_sym, mkt)))
 
     # 3) Yahoo（session + crumb 认证，内部自动尝试 query2/query1）
-    sources.append(('yahoo', lambda: _fetch_yahoo(yahoo_symbol, period=period)))
+    sources.append(('yahoo', lambda: _fetch_yahoo(yahoo_symbol, period=period, start_dt=start_dt, end_dt=end_dt)))
 
     # 4) yfinance 库
-    sources.append(('yfinance', lambda: _fetch_yahoo_via_yfinance(yahoo_symbol, period=period)))
+    sources.append(('yfinance', lambda: _fetch_yahoo_via_yfinance(yahoo_symbol, period=period, start_dt=start_dt, end_dt=end_dt)))
 
     # 5) Alpha Vantage（需免费API Key）
     if os.environ.get('ALPHAVANTAGE_API_KEY', '').strip():
@@ -1206,7 +1249,19 @@ def _fetch_hk_us(yahoo_symbol: str, period: str = '6mo',
         sources.append(('twelvedata', lambda: _fetch_via_twelvedata(orig_sym, mkt, period)))
 
     try:
-        source_name, df = _try_sources(sources)
+        def checked(fetch):
+            raw = fetch()
+            if raw.index.tz is not None:
+                raw=raw.copy()
+                raw.index=raw.index.tz_convert('America/New_York' if mkt=='us' else 'Asia/Hong_Kong').tz_localize(None)
+            df = _regular_session_data(raw,mkt) if live else validate_hourly_data(raw)
+            if live:
+                from web.services.market_clock import validate_analysis_time
+                validate_analysis_time(mkt,str(df.index[-1]))
+            if start_dt is not None:
+                _select_hourly_data(df, start_dt, end_dt, 30)
+            return df
+        source_name, df = _try_sources([(name, lambda fn=fn: checked(fn)) for name, fn in sources])
         # 统一去掉时区信息（yfinance 返回 America/New_York 时区，与无时区 datetime 比较会报错）
         if df.index.tz is not None:
             df.index = df.index.tz_localize(None)
@@ -1231,13 +1286,18 @@ def load_from_csv(filepath: str) -> pd.DataFrame:
     # 统一去掉时区信息（避免与无时区 datetime 比较报错）
     if df.index.tz is not None:
         df.index = df.index.tz_localize(None)
-    return df
+    return validate_hourly_data(df)
 
 
 def save_to_csv(df: pd.DataFrame, filepath: str):
     """保存 DataFrame 到 CSV"""
     os.makedirs(os.path.dirname(filepath) if os.path.dirname(filepath) else '.', exist_ok=True)
-    df.to_csv(filepath)
+    import tempfile
+    df = validate_hourly_data(df)
+    with tempfile.NamedTemporaryFile(mode='w', dir=str(Path(filepath).parent), suffix='.tmp', delete=False) as f:
+        temp = f.name
+        df.to_csv(f)
+    os.replace(temp, filepath)
 
 
 # ─── 股票名称 ───

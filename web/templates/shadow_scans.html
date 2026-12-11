@@ -1,0 +1,34 @@
+{% extends 'base.html' %}
+{% block title %}影子扫描研究 · ZQ-Trade{% endblock %}
+{% block content %}
+<h1 class="text-2xl font-bold mb-4">影子扫描研究</h1>
+<p class="page-help">父扫描目前支持标准模式、做多、普通分支。双模式需选择宽筛或入场复核阶段，并共用同一次父任务的冻结证据；仅意图运行使用现有分析，来源缺档会明确列出。意图扫描提取可核观察事实并列出四类完整证据链；形态、位置与动作质量需人工复核，不是老师GT，不具备交易投递资格。</p>
+<form id="shadow-form" class="bg-white rounded-lg border p-5 mb-4 toolbar">
+<label>品种 <select name="stock" id="shadow-stock" required></select></label>
+<label>运行方式 <select name="modes"><option value="dual">标准扫描 + 意图影子</option><option value="intent">仅意图影子（现有冻结分析）</option></select></label>
+<label>父扫描阶段 <select name="stage"><option value="daily_pool">品种宽筛</option><option value="entry_review">入场条件复核（不代表可开仓）</option></select></label>
+<label>意图研究分支 <select name="branch"><option value="">未指定（输入待补全）</option><option value="key_level_breakout">关键位突破</option><option value="key_level_pullback_breakout">回踩后突破</option><option value="key_level_pullback_reaction">回踩反应</option><option value="poc_reliance_breakout">依托POC突破</option><option value="poc_direct_breakout">POC直接突破</option></select></label>
+<label>意图方向 <select name="direction"><option value="long">做多</option><option value="short">做空</option><option value="both">双向观察</option></select></label>
+<label>走势标识 <input name="episode" value="research-episode-1" required maxlength="128"></label>
+<button type="submit" class="btn btn-primary">提交研究扫描</button>
+</form>
+<p id="shadow-error" role="alert" class="text-red-600 mb-4"></p>
+<section class="bg-white rounded-lg border p-5 mb-4"><h2 class="font-bold mb-3">任务与冻结输入</h2><div id="shadow-tasks" style="max-height:340px;overflow:auto"></div></section>
+<section class="bg-white rounded-lg border p-5"><h2 class="font-bold mb-3">模式与方向独立记录</h2><div id="shadow-signals"></div></section>
+{% endblock %}
+{% block scripts %}<script>
+const shadowForm=document.getElementById('shadow-form');
+const shadowStates={pending:'等待标准扫描',frozen:'已冻结输入',queued:'排队中',running:'运行中',completed:'已完成',failed:'失败',interrupted:'已中断'};
+const validityText={unknown:'待复核',active:'实时条件有效',expired:'已失效'};
+const node=(tag,text)=>{const e=document.createElement(tag);e.textContent=text;return e};
+async function refreshShadow(){
+ const [runs,standard,intent]=await Promise.all([api('/api/research/scans'),api('/api/scanner/opportunities'),api('/api/scanner/opportunities?strategy_mode=intent')]);
+ const tasks=document.getElementById('shadow-tasks');tasks.replaceChildren();
+ for(const run of runs){const group=node('div','请求 '+run.id.slice(0,8)+' · '+(shadowStates[run.state]||run.state)+(run.error?' · '+run.error:''));group.className='mb-3';if(run.standard_task_id)group.append(node('p','父扫描阶段 '+(JSON.parse(run.request_json).evaluation_stage||'历史未指定')+' · 标准任务 '+run.standard_task_id.slice(0,8)));for(const task of run.tasks)group.append(node('p','意图 '+(task.direction==='long'?'做多':'做空')+' · '+(shadowStates[task.state]||task.state)+' · 走势 '+task.setup_episode_id+' · 算法 '+task.policy_version+' · 输入 '+task.input_sha256.slice(0,16)+(task.error?' · '+task.error:'')));if(run.standard_task_id){const a=node('a','查看冻结父输入');a.href='/api/research/scans/'+run.id+'/parent-input';a.className='text-blue-600';group.append(a)}for(const task of run.tasks){const a=node('a',' · 查看影子输入');a.href='/api/research/scan-tasks/'+task.id+'/input';a.className='text-blue-600';group.append(a)}tasks.append(group)}
+ const signals=document.getElementById('shadow-signals');signals.replaceChildren();
+ for(const o of [...standard.items,...intent.items]){const p=node('p',o.symbol+' · '+(o.strategy_mode==='intent'?'意图研究候选':'标准模式')+' · '+(o.direction==='long'?'做多':'做空')+' · 走势 '+o.setup_episode_id+' · '+(o.active?'活动':'已失效')+' · '+(o.strategy_mode==='intent'&&o.active?'待人工判断':validityText[o.validity]||o.validity)+' · '+o.policy_version+' ');const link=node('a',o.strategy_mode==='intent'?'人工意图标注':'查看标准发现');link.className='text-blue-600';link.href=o.strategy_mode==='intent'?'/research/intent?kind=opportunity&record_id='+encodeURIComponent(o.id):'/opportunities/'+encodeURIComponent(o.id);p.append(link);signals.append(p)}
+}
+shadowForm.addEventListener('submit',async e=>{e.preventDefault();const f=new FormData(shadowForm),button=e.submitter;button.disabled=true;document.getElementById('shadow-error').textContent='';try{await api('/api/research/scans',{method:'POST',body:JSON.stringify({key:crypto.randomUUID(),stock_id:f.get('stock'),strategy_modes:f.get('modes')==='dual'?['standard','intent']:['intent'],directions:f.get('direction')==='both'?['long','short']:[f.get('direction')],setup_episode_id:f.get('episode'),...(f.get('branch')?{branch:f.get('branch')} : {}),...(f.get('modes')==='dual'?{evaluation_stage:f.get('stage')}:{})})});await refreshShadow()}catch(err){document.getElementById('shadow-error').textContent=err.message}finally{button.disabled=false}});
+api('/api/scanner/instruments?state=enabled&page_size=100').then(data=>{const select=document.getElementById('shadow-stock');for(const s of data.items){const o=node('option',s.symbol+' '+s.symbol_name);o.value=s.id;select.append(o)}}).catch(e=>document.getElementById('shadow-error').textContent=e.message);
+refreshShadow().catch(e=>document.getElementById('shadow-error').textContent=e.message);setInterval(()=>refreshShadow().catch(e=>document.getElementById('shadow-error').textContent=e.message),2000);
+</script>{% endblock %}

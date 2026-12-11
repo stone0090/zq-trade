@@ -1,4 +1,5 @@
 """SQLite 数据库管理"""
+import logging
 import sqlite3
 import shutil
 import uuid
@@ -8,25 +9,75 @@ from pathlib import Path
 from web import config
 
 
-def get_connection() -> sqlite3.Connection:
-    conn = sqlite3.connect(str(config.DB_PATH))
+logger = logging.getLogger(__name__)
+
+
+def get_connection(db_path=None) -> sqlite3.Connection:
+    path = Path(db_path or config.DB_PATH)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(str(path), timeout=15)
+    conn.execute('PRAGMA busy_timeout=15000')
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA journal_mode=WAL")
     conn.execute("PRAGMA foreign_keys=ON")
     return conn
 
 
+def _migrate_gt_system_grades(conn, release):
+    # Older rating workers keep independent SF/TY observations alongside the
+    # primary prediction. The public grades and score card use the primary entry.
+    paths = {
+        public: f'$.prediction.grades.{dim}'
+        for dim in ('sf', 'ty')
+        for public in (f'$.grades.{dim}_grade', f'$.score_card.{dim}_result.score')
+    }
+
+    def projection(column):
+        values = ', '.join(f"'{public}', json_extract({column}, '{primary}')" for public, primary in paths.items())
+        differences = ' OR '.join(
+            f"json_extract({column}, '{public}') IS NOT json_extract({column}, '{primary}')"
+            for public, primary in paths.items()
+        )
+        changed = (
+            f"CASE WHEN json_valid({column}) "
+            f"THEN json_type({column}, '$.prediction.grades') = 'object' AND ({differences}) END"
+        )
+        return f'json_set({column}, {values})', changed
+
+    value, changed = projection('result_json')
+    conn.execute(f'UPDATE gt_current_ratings SET result_json={value} WHERE release=? AND ({changed})', (release,))
+    value, changed = projection('NEW.result_json')
+    for name, event in (('insert', 'INSERT'), ('update', 'UPDATE OF result_json')):
+        conn.execute(f'''
+            CREATE TRIGGER IF NOT EXISTS gt_system_grades_{name}
+            AFTER {event} ON gt_current_ratings WHEN {changed}
+            BEGIN
+                UPDATE gt_current_ratings SET result_json={value} WHERE rowid=NEW.rowid;
+            END
+        ''')
+
+
 @contextmanager
 def get_db():
     conn = get_connection()
+    committed = False
     try:
         yield conn
         conn.commit()
+        committed = True
     except Exception:
         conn.rollback()
         raise
     finally:
+        changed = conn.total_changes
         conn.close()
+    if committed and changed:
+        # Derived files are synced only after the database transaction commits.
+        from web.services.export import sync_csv_projection
+        try:
+            sync_csv_projection()
+        except Exception:
+            logger.exception('标注已经保存，CSV 投影暂未同步；后续重试')
 
 
 def init_db():
@@ -39,7 +90,6 @@ def init_db():
 
         if has_batches:
             _migrate_from_batches(conn)
-            return
 
         # 全新安装：直接创建新表
         conn.executescript("""
@@ -71,9 +121,6 @@ def init_db():
             analyzed_at TEXT,
             updated_at TEXT
         );
-
-        CREATE UNIQUE INDEX IF NOT EXISTS idx_stocks_symbol_enddate
-            ON stocks(symbol, COALESCE(end_date, ''));
 
         CREATE TABLE IF NOT EXISTS tags (
             id TEXT PRIMARY KEY,
@@ -202,14 +249,34 @@ def init_db():
         CREATE INDEX IF NOT EXISTS idx_stock_news_stock ON stock_news(stock_id);
         """)
 
+        from web.services.two_layer_scan import migrate as migrate_two_layers
+        migrate_two_layers(conn)
+
         # 增量迁移：为已有数据库添加 updated_at 列
         _ensure_updated_at_column(conn)
 
         # 增量迁移：symbol UNIQUE → (symbol, end_date) 联合唯一索引
         _migrate_symbol_unique_to_compound(conn)
+        conn.execute("""CREATE TABLE IF NOT EXISTS gt_group_notes (
+            stock_id TEXT PRIMARY KEY REFERENCES stocks(id) ON DELETE CASCADE,
+            note TEXT NOT NULL
+        )""")
 
         # 增量迁移：为 stocks 表添加 watch_status 等新字段
         _ensure_watch_status_columns(conn)
+        # GT identity is independent of whether the teacher's historical cutoff
+        # is known. This hook migrates schema/history only; imports are explicit.
+        from web.services.gt_samples import migrate as migrate_gt_samples
+        migrate_gt_samples(conn)
+        from web.services.gt_inputs import migrate as migrate_gt_inputs
+        migrate_gt_inputs(conn)
+        from web.services.gt_rating import RELEASE_SHA, install as install_gt_rating
+        install_gt_rating(conn)
+        _migrate_gt_system_grades(conn, RELEASE_SHA)
+        from web.services.gt_context import migrate as migrate_gt_context
+        migrate_gt_context(conn)
+        from web.services.gt_annotation_review import migrate as migrate_annotation_review
+        migrate_annotation_review(conn)
 
         # 任务自定义配置表
         conn.execute("""
@@ -224,6 +291,66 @@ def init_db():
 
         # 增量迁移：为 job_config 添加 paused 列
         _ensure_column(conn, 'job_config', 'paused', 'INTEGER DEFAULT 0')
+        _ensure_column(conn, 'job_config', 'trigger_type', 'TEXT')
+        _ensure_column(conn, 'job_config', 'trigger_args', 'TEXT')
+        _ensure_column(conn, 'paper_account', 'peak_equity', 'REAL')
+        conn.execute('UPDATE paper_account SET peak_equity=MAX(initial_capital,current_capital) WHERE peak_equity IS NULL')
+        _ensure_column(conn, 'stocks', 'analysis_task_id', 'TEXT')
+        conn.executescript("""
+        CREATE TABLE IF NOT EXISTS analysis_tasks (
+            id TEXT PRIMARY KEY,
+            batch_id TEXT NOT NULL,
+            stock_id TEXT NOT NULL REFERENCES stocks(id) ON DELETE CASCADE,
+            symbol TEXT NOT NULL,
+            end_date TEXT,
+            state TEXT NOT NULL CHECK(state IN ('queued','running','completed','failed','cancelled','interrupted')),
+            with_fundamentals INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            started_at TEXT,
+            finished_at TEXT,
+            error_message TEXT
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_analysis_active_stock
+            ON analysis_tasks(stock_id) WHERE state IN ('queued','running');
+        CREATE INDEX IF NOT EXISTS idx_analysis_batch ON analysis_tasks(batch_id,created_at);
+        CREATE TABLE IF NOT EXISTS projection_state (
+            name TEXT PRIMARY KEY,
+            version INTEGER NOT NULL DEFAULT 0,
+            synced_version INTEGER NOT NULL DEFAULT 0
+        );
+        INSERT OR IGNORE INTO projection_state(name) VALUES ('labels_csv');
+        """)
+        _ensure_column(conn, 'analysis_tasks', 'data_cutoff', 'TEXT')
+        from web.services.scan_schema import migrate
+        migrate(conn)
+        from web.services.visual_jobs import migrate as migrate_visual_jobs
+        migrate_visual_jobs(conn)
+        from web.services.release_reviews import migrate as migrate_release_reviews
+        migrate_release_reviews(conn)
+        from web.services.index_universe import migrate as migrate_index_universe
+        migrate_index_universe(conn)
+        from web.services.proxy_universe import migrate as migrate_proxy_universe
+        migrate_proxy_universe(conn)
+        from web.services.security_status import migrate as migrate_security_status
+        migrate_security_status(conn)
+        from web.services.source_tags import sync as sync_source_tags
+        sync_source_tags(conn)
+        conn.execute('CREATE INDEX IF NOT EXISTS idx_stocks_watch_updated ON stocks(watch_status,updated_at)')
+        conn.execute('CREATE INDEX IF NOT EXISTS idx_stocks_enddate_created ON stocks(end_date,created_at)')
+        # Track changes inside the same transaction, including background workers.
+        for table in ('labels','stock_tags','tags'):
+            for event in ('INSERT','UPDATE','DELETE'):
+                conn.execute(f"""CREATE TRIGGER IF NOT EXISTS csv_dirty_{table}_{event}
+                    AFTER {event} ON {table} BEGIN
+                    UPDATE projection_state SET version=version+1 WHERE name='labels_csv';
+                END""")
+        for event in ('INSERT','DELETE','UPDATE OF symbol,symbol_name,market,end_date,score_card_json,dl_grade,pt_grade,lk_grade,sf_grade,ty_grade,dn_grade,conclusion,position_size,analyzed_at'):
+            name = event.split()[0]
+            conn.execute(f"""CREATE TRIGGER IF NOT EXISTS csv_dirty_stocks_{name}
+                AFTER {event} ON stocks BEGIN
+                UPDATE projection_state SET version=version+1 WHERE name='labels_csv';
+            END""")
+
 
 
 def _migrate_from_batches(conn):
@@ -480,10 +607,7 @@ def _migrate_symbol_unique_to_compound(conn):
 
     # 如果表 SQL 不含 'UNIQUE'，说明已是新结构，只需确保索引存在
     if 'UNIQUE' not in tbl_sql['sql']:
-        conn.execute("""
-            CREATE UNIQUE INDEX IF NOT EXISTS idx_stocks_symbol_enddate
-                ON stocks(symbol, COALESCE(end_date, ''))
-        """)
+        _ensure_stock_identity_indexes(conn)
         return
 
     print("迁移 stocks 表: symbol UNIQUE → (symbol, end_date) 联合唯一索引...")
@@ -519,10 +643,7 @@ def _migrate_symbol_unique_to_compound(conn):
     conn.execute("ALTER TABLE stocks_new RENAME TO stocks")
 
     # 创建联合唯一索引
-    conn.execute("""
-        CREATE UNIQUE INDEX idx_stocks_symbol_enddate
-            ON stocks(symbol, COALESCE(end_date, ''))
-    """)
+    _ensure_stock_identity_indexes(conn)
 
     # 重建其他索引
     conn.execute("CREATE INDEX IF NOT EXISTS idx_labels_stock_id ON labels(stock_id)")
@@ -530,6 +651,18 @@ def _migrate_symbol_unique_to_compound(conn):
 
     conn.execute("PRAGMA foreign_keys=ON")
     print("  迁移完成！")
+
+
+def _ensure_stock_identity_indexes(conn):
+    """Keep legacy manual identity, while distinct source cases may share time."""
+    _ensure_column(conn, 'stocks', 'gt_source_key', 'TEXT')
+    existing = conn.execute("SELECT sql FROM sqlite_master WHERE type='index' AND name='idx_stocks_symbol_enddate'").fetchone()
+    if existing and 'WHERE gt_source_key IS NULL' not in existing['sql']:
+        conn.execute('DROP INDEX idx_stocks_symbol_enddate')
+    conn.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_stocks_symbol_enddate
+        ON stocks(symbol, COALESCE(end_date, '')) WHERE gt_source_key IS NULL""")
+    conn.execute("""CREATE UNIQUE INDEX IF NOT EXISTS idx_stocks_gt_source_key
+        ON stocks(gt_source_key) WHERE gt_source_key IS NOT NULL""")
 
 
 def _ensure_column(conn, table: str, column: str, col_def: str):

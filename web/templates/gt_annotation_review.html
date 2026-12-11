@@ -1,0 +1,40 @@
+{% from 'gt_grade_options.html' import grade_options %}
+<aside id="human-review-editor" class="bg-white rounded-lg border p-4" aria-labelledby="human-review-title">
+  <form id="human-review-form">
+    <h3 id="human-review-title" class="font-bold text-gray-700 mb-2">人工标注</h3>
+    <p id="human-review-status" class="human-review-status" role="status" hidden></p>
+    <fieldset class="gt-review-inputs" disabled>
+      <span id="human-review-cutoff-warning" class="text-sm text-amber-700" hidden>评估入口或冻结行情已变化，请重新看图再提交。</span>
+      <p id="human-review-comparison" class="gt-review-comparison" hidden>
+        <span>系统</span>
+        <span>→</span>
+        <span>人工</span>
+      </p>
+      <div class="gt-review-fields">
+        {% for dim in ['dl', 'pt', 'lk', 'sf', 'ty', 'dn'] %}
+        <label class="text-sm text-gray-700">
+          <span class="gt-review-grade-label">
+            <span id="human-review-{{ dim }}-label" class="font-semibold">{{ dim|upper }}</span>
+            <span id="human-review-{{ dim }}-reference" class="gt-review-reference" hidden>
+              <span class="sr-only">系统标注 </span><span data-system-grade></span>
+            </span>
+          </span>
+          <span class="gt-review-select">
+            <select name="{{ dim }}_grade" class="w-full mt-1 min-w-0" aria-labelledby="human-review-{{ dim }}-label">
+              {{ grade_options(dim, '请选择') }}
+            </select>
+            <span class="gt-review-select-value" aria-hidden="true"></span>
+          </span>
+        </label>
+        {% endfor %}
+      </div>
+      <label class="gt-review-note text-sm text-gray-700 block mt-3">复核说明<span class="gt-review-note-optional">（选填）</span>
+        <textarea class="w-full mt-1" name="reason" rows="4" maxlength="4000"></textarea>
+      </label>
+    </fieldset>
+    <div class="gt-review-actions flex flex-wrap items-center gap-2 mt-3">
+      <button type="button" class="btn btn-secondary btn-sm" data-clear-human-review disabled>清空</button>
+      <button type="submit" class="btn btn-success btn-sm" aria-label="保存人工标注" title="保存人工标注" disabled><span class="gt-review-full-action">保存人工标注</span><span class="gt-review-short-action" aria-hidden="true">保存</span></button>
+    </div>
+  </form>
+</aside>

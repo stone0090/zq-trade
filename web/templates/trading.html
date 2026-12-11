@@ -4,11 +4,12 @@
 {% block content %}
 <div class="flex items-center justify-between mb-6">
   <h1 class="text-2xl font-bold text-gray-800">模拟交易</h1>
-  <div class="flex gap-3">
-    <button class="btn btn-danger btn-sm" onclick="resetAccount()">重置账户</button>
+  <div class="flex flex-wrap items-center gap-3">
+    <button class="btn btn-danger" onclick="resetAccount()">重置账户</button>
   </div>
 </div>
 
+<p class="page-help">用于查看和管理模拟账户；交易提醒无需依赖模拟持仓。</p>
 <!-- 账户概览 -->
 <div class="grid grid-cols-4 gap-4 mb-6" id="account-cards">
   <div class="bg-white rounded-lg shadow-sm p-4">
@@ -129,7 +130,7 @@ function renderCards() {
   const pnl = a.total_pnl + summaryData.unrealized_pnl;
   const pnlClass = pnl >= 0 ? 'pnl-pos' : 'pnl-neg';
 
-  document.getElementById('card-capital').textContent = '$' + a.current_capital.toLocaleString(undefined, {minimumFractionDigits:0, maximumFractionDigits:0});
+  document.getElementById('card-capital').textContent = '$' + summaryData.equity.toLocaleString(undefined, {minimumFractionDigits:0, maximumFractionDigits:0});
   document.getElementById('card-capital').className = 'text-2xl font-bold';
 
   const pnlEl = document.getElementById('card-pnl');
@@ -140,7 +141,7 @@ function renderCards() {
   document.getElementById('card-drawdown').textContent = a.max_drawdown + '%';
   document.getElementById('card-initial').textContent = '$' + a.initial_capital.toLocaleString();
   document.getElementById('card-trades').textContent = a.total_trades;
-  document.getElementById('card-pf').textContent = summaryData.profit_factor;
+  document.getElementById('card-pf').textContent = summaryData.profit_factor == null ? '-' : summaryData.profit_factor;
   document.getElementById('card-positions').textContent = summaryData.open_count + '/' + summaryData.max_positions;
 }
 
@@ -161,8 +162,8 @@ function renderPositions() {
     const pnlSign = (p.unrealized_pnl || 0) >= 0 ? '+' : '';
     return `
       <tr class="border-t hover:bg-gray-50">
-        <td class="px-4 py-3 font-mono font-bold">${p.symbol}</td>
-        <td class="px-4 py-3 text-gray-600">${p.symbol_name || '-'}</td>
+        <td class="px-4 py-3 font-mono font-bold">${escapeHtml(p.symbol)}</td>
+        <td class="px-4 py-3 text-gray-600">${escapeHtml(p.symbol_name || '-')}</td>
         <td class="px-4 py-3 text-center"><span class="tag tag-${p.direction==='long'?'S':'C'}">${p.direction==='long'?'多':'空'}</span></td>
         <td class="px-4 py-3 text-right">${p.quantity}</td>
         <td class="px-4 py-3 text-right font-mono">$${p.price.toFixed(2)}</td>
@@ -197,13 +198,13 @@ function renderHistory() {
     return `
       <tr class="border-t hover:bg-gray-50">
         <td class="px-4 py-3 text-xs text-gray-500">${formatTime(h.close_time)}</td>
-        <td class="px-4 py-3 font-mono font-bold">${h.symbol}</td>
+        <td class="px-4 py-3 font-mono font-bold">${escapeHtml(h.symbol)}</td>
         <td class="px-4 py-3 text-center"><span class="tag tag-${h.direction==='long'?'S':'C'}">${h.direction==='long'?'多':'空'}</span></td>
         <td class="px-4 py-3 text-right font-mono">$${h.price.toFixed(2)}</td>
         <td class="px-4 py-3 text-right font-mono">$${(h.close_price||0).toFixed(2)}</td>
         <td class="px-4 py-3 text-right font-mono ${pnlClass}">${pnlSign}$${Math.abs(h.pnl||0).toFixed(2)}</td>
         <td class="px-4 py-3 text-right font-mono ${pnlClass}">${pnlSign}${(h.pnl_pct||0).toFixed(1)}%</td>
-        <td class="px-4 py-3 text-center text-xs">${reasonLabels[h.close_reason]||h.close_reason||'-'}</td>
+        <td class="px-4 py-3 text-center text-xs">${escapeHtml(reasonLabels[h.close_reason]||h.close_reason||'-')}</td>
       </tr>
     `;
   }).join('');

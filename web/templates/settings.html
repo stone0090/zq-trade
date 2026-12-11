@@ -1,10 +1,36 @@
 {% extends "base.html" %}
-{% block title %}ZQ-Trade 系统设置{% endblock %}
+{% block title %}ZQ-Trade 配置中心{% endblock %}
 
 {% block content %}
-<h1 class="text-2xl font-bold text-gray-800 mb-6">系统设置</h1>
+<h1 class="text-2xl font-bold text-gray-800 mb-6">配置中心</h1>
+<a id="qualification-link" href="/qualification" hidden class="text-blue-600">个人政策与结果复核</a>
+<script>fetch("/api/qualification/status").then(r=>r.json()).then(s=>{document.getElementById("qualification-link").hidden=!s.enabled;});</script>
 
 <div class="space-y-6">
+  <div class="bg-white rounded-lg shadow-sm p-6">
+    <h2 class="text-lg font-semibold mb-4">扫描配置</h2>
+    <p class="text-sm text-gray-500 mb-4">近日有机会按小时复查；其余按每日／每周／每两周选择扫描日期，在对应市场收盘10分钟后开始分批扫描，目标在下次开盘前30分钟完成。按实际耗时预估容量，失败重试计入余量；赶不及会显示积压。品种库显示北京时间的开始及目标完成时间。</p>
+    <div class="space-y-3">
+      <label class="block" for="cfg-daily-attempts">每日每品种自动失败尝试上限 <input id="cfg-daily-attempts" type="number" min="1" max="20" value="4"></label>
+      <details><summary>独立视觉研究配置</summary><p class="text-sm text-gray-500">普通分层扫描使用规则引擎；本配置用于独立视觉研究，当前研究未完成交易效果验收。</p>
+      <label class="block" for="cfg-model-enabled">本地看图模型 <select id="cfg-model-enabled"><option value="0">关闭，保留规则评分与待定结论</option><option value="1">开启，模型看图＋代码核验</option></select></label>
+      <label class="block" for="cfg-model-url">本地模型地址 <input id="cfg-model-url" type="text" placeholder="http://127.0.0.1:8080/v1"></label>
+      <label class="block" for="cfg-model-name">模型名称 <input id="cfg-model-name" type="text" placeholder="填写本地服务提供的模型名称"></label>
+      <label class="block" for="cfg-model-tokens">模型输出 token 上限 <input id="cfg-model-tokens" type="number" min="256" max="32768" value="8192"></label>
+      <label class="block" for="cfg-model-read">模型读取超时（秒） <input id="cfg-model-read" type="number" min="60" max="3600" value="1200"></label>
+      <label class="block" for="cfg-model-deadline">模型总期限（秒） <input id="cfg-model-deadline" type="number" min="60" max="7200" value="1800"></label>
+      <label class="block" for="cfg-visual-live-ttl">开市视觉输入有效期（秒） <input id="cfg-visual-live-ttl" type="number" min="60" max="7200" value="1800"></label>
+      <label class="block" for="cfg-visual-closed-ttl">闭市视觉输入有效期（秒） <input id="cfg-visual-closed-ttl" type="number" min="60" max="604800" value="259200"></label>
+      <p class="text-sm text-gray-500">工程输入有效期，下一次领取任务生效。闭市仍须属于最近完成交易时段；开市提醒另验行情时效，模型完成不代表可下单。</p>
+      <label class="block" for="cfg-model-protocol">模型传输 <select id="cfg-model-protocol"><option value="json_v1">完整 JSON</option><option value="sse_v1">流式 SSE</option></select></label>
+      <p class="text-sm text-gray-500">超时或输出截断会保留原始响应并标为待定，不自动重试。参数在下一次请求生效；模型识别质量仍待验收。</p>
+      </details>
+      <label class="block" for="cfg-notify-cooldown">同品种同方向提醒冷却（分钟） <input id="cfg-notify-cooldown" type="number" min="0" max="1440" value="60"></label>
+      <input id="cfg-scan-interval" type="hidden" value="60">
+      <label class="block" for="cfg-scan-paused">自动扫描 <select id="cfg-scan-paused"><option value="0">启用</option><option value="1">暂停</option></select></label>
+      <p class="text-sm text-gray-500">手动分析可使用最近完成交易时段的数据；自动扫描按四档周期执行，休市同样可以分析最近已完成K线。行情过期、刷新失败或缺少图表时不发送交易提醒。</p>
+    </div>
+  </div>
   <!-- 通知配置 -->
   <div class="bg-white rounded-lg shadow-sm p-6">
     <h2 class="text-lg font-semibold text-gray-700 mb-4">通知配置</h2>
@@ -21,24 +47,39 @@
         <input type="text" id="cfg-feishu-url" placeholder="https://open.feishu.cn/open-apis/bot/v2/hook/..." class="text-sm flex-1">
       </div>
       <div class="flex items-center gap-4">
+        <label for="cfg-opportunity-url" class="w-28 text-sm text-gray-600">手机/VPN访问地址</label>
+        <input type="text" id="cfg-opportunity-url" placeholder="例如 http://100.104.37.20:8000；飞书详情链接使用此地址" class="text-sm flex-1">
+      </div>
+      <div class="flex items-center gap-4">
         <label class="w-28 text-sm text-gray-600"></label>
-        <button class="btn btn-ghost btn-sm" onclick="testNotify()">测试发送</button>
+        <button class="btn btn-ghost btn-sm" onclick="withBusy(this,testNotify,'发送中…')">发送测试提醒</button><span class="text-xs text-gray-500">使用已保存的通知配置</span>
         <span id="notify-status" class="text-sm"></span>
       </div>
     </div>
   </div>
 
+  <div class="bg-white rounded-lg shadow-sm p-6">
+    <h2 class="text-lg font-semibold mb-4">提醒投递</h2>
+    <div class="space-y-3">
+      <label class="block" for="cfg-notify-attempts">每轮最多发送次数 <input id="cfg-notify-attempts" type="number" min="1" max="20" value="5"></label>
+      <label class="block" for="cfg-notify-retry">重试基准间隔（秒） <input id="cfg-notify-retry" type="number" min="5" max="600" value="30"></label>
+      <label class="block" for="cfg-notify-batch">每轮最多处理提醒数 <input id="cfg-notify-batch" type="number" min="1" max="100" value="10"></label>
+      <p class="text-sm text-gray-500">下一轮投递使用新配置（通常15秒内）。失败后指数退避，首次重试为基准间隔的2倍，最长一小时；已有重试等待时间保持不变。发送次数包含首次发送，达到上限可在提醒详情中手动重试。已发送提醒不会重复发送。</p>
+    </div>
+  </div>
+  <p class="text-sm text-gray-500">通知渠道和详情地址用于下一次发送。端口、数据目录等通过启动环境配置，变更后需要重启服务。</p>
+  <details class="bg-white rounded-lg p-4"><summary class="cursor-pointer text-gray-600">辅助功能配置（行情接入与模拟交易）</summary><div class="space-y-6 mt-4">
   <!-- 知识星球 -->
   <div class="bg-white rounded-lg shadow-sm p-6">
     <h2 class="text-lg font-semibold text-gray-700 mb-4">知识星球</h2>
     <div class="space-y-3">
       <div class="flex items-center gap-4">
         <label class="w-28 text-sm text-gray-600">Access Token</label>
-        <input type="password" id="cfg-zsxq-token" placeholder="Bearer xxxxxxxx" class="text-sm flex-1">
+        <input type="password" disabled id="cfg-zsxq-token" placeholder="Bearer xxxxxxxx" class="text-sm flex-1">
       </div>
       <div class="flex items-center gap-4">
         <label class="w-28 text-sm text-gray-600">星球 Group ID</label>
-        <input type="text" id="cfg-zsxq-group" placeholder="星球ID" class="text-sm w-48">
+        <input type="text" disabled id="cfg-zsxq-group" placeholder="星球ID" class="text-sm w-48">
       </div>
     </div>
   </div>
@@ -51,20 +92,20 @@
         <label class="w-28 text-sm text-gray-600">美股数据源</label>
         <select id="cfg-us-datasource" class="text-sm w-48">
           <option value="yahoo">Yahoo Finance</option>
-          <option value="futu">富途 OpenD</option>
+          <option value="futu" disabled>富途 OpenD（暂未接入）</option>
         </select>
       </div>
       <div class="flex items-center gap-4">
         <label class="w-28 text-sm text-gray-600">富途 OpenD</label>
-        <input type="text" id="cfg-futu-host" placeholder="127.0.0.1" class="text-sm w-32">
-        <input type="text" id="cfg-futu-port" placeholder="11111" class="text-sm w-24">
+        <input type="text" disabled id="cfg-futu-host" placeholder="127.0.0.1" class="text-sm w-32">
+        <input type="text" disabled id="cfg-futu-port" placeholder="11111" class="text-sm w-24">
       </div>
     </div>
   </div>
 
   <!-- 交易参数 -->
   <div class="bg-white rounded-lg shadow-sm p-6">
-    <h2 class="text-lg font-semibold text-gray-700 mb-4">交易参数</h2>
+    <h2 class="text-lg font-semibold text-gray-700 mb-4">模拟交易参数（不影响机会提醒）</h2>
     <div class="space-y-3">
       <div class="flex items-center gap-4">
         <label class="w-28 text-sm text-gray-600">初始资金</label>
@@ -84,7 +125,7 @@
         <label class="w-28 text-sm text-gray-600">止损方式</label>
         <select id="cfg-stop-loss-type" class="text-sm w-48">
           <option value="atr">ATR 止损</option>
-          <option value="percent">百分比止损</option>
+          <option value="percent" selected>百分比止损</option>
           <option value="structure">结构止损</option>
         </select>
         <input type="number" id="cfg-atr-multiplier" value="2.0" step="0.1" class="text-sm w-20">
@@ -93,8 +134,9 @@
     </div>
   </div>
 
-  <div class="flex gap-3">
-    <button class="btn btn-primary" onclick="saveSettings()">保存设置</button>
+  </div></details>
+  <div class="flex flex-wrap items-center gap-3">
+    <button class="btn btn-primary" id="save-settings" disabled onclick="withBusy(this,saveSettings,'保存中…')">保存并生效</button>
   </div>
 </div>
 {% endblock %}
@@ -102,6 +144,26 @@
 {% block scripts %}
 <script>
 const FIELD_MAP = {
+  'scan_interval_minutes':'cfg-scan-interval',
+  'scan_daily_max_attempts':'cfg-daily-attempts',
+  'daily_scan_hour':'cfg-daily-hour',
+  'daily_scan_minute':'cfg-daily-minute',
+  'focus_scan_interval_minutes':'cfg-focus-interval',
+  'scan_paused':'cfg-scan-paused',
+  'visual_live_source_ttl_seconds':'cfg-visual-live-ttl',
+  'visual_closed_source_ttl_seconds':'cfg-visual-closed-ttl',
+  'scan_model_enabled':'cfg-model-enabled',
+  'scan_model_base_url':'cfg-model-url',
+  'scan_model_name':'cfg-model-name',
+  'scan_model_max_tokens':'cfg-model-tokens',
+  'scan_model_read_timeout_seconds':'cfg-model-read',
+  'scan_model_request_deadline_seconds':'cfg-model-deadline',
+  'scan_model_transport_protocol':'cfg-model-protocol',
+  'notify_cooldown_minutes':'cfg-notify-cooldown',
+  'notify_max_attempts':'cfg-notify-attempts',
+  'notify_retry_base_seconds':'cfg-notify-retry',
+  'notify_batch_size':'cfg-notify-batch',
+  'opportunities_base_url':'cfg-opportunity-url',
   'notify_channel': 'cfg-notify-channel',
   'feishu_webhook_url': 'cfg-feishu-url',
   'zsxq_access_token': 'cfg-zsxq-token',
@@ -126,21 +188,22 @@ async function loadSettings() {
         if (el) el.value = item.value;
       }
     }
-  } catch(e) { console.error(e); }
+    document.getElementById('save-settings').disabled=false;
+  } catch(e) { showToast('配置加载失败：'+e.message,'error'); }
 }
 
 async function saveSettings() {
   const items = [];
   for (const [key, elId] of Object.entries(FIELD_MAP)) {
     const el = document.getElementById(elId);
-    if (el) items.push({ key, value: el.value });
+    if (el && !el.disabled) items.push({ key, value: el.value });
   }
   try {
     await api('/api/settings', {
       method: 'PUT',
       body: JSON.stringify({ items })
     });
-    showToast('设置已保存');
+    showToast('配置已保存，后续扫描和投递使用新配置');
   } catch(e) { showToast(e.message, 'error'); }
 }
 

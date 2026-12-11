@@ -1,0 +1,17 @@
+{% macro chart_view(bare, annotated='') %}
+<div data-gt-chart-view data-bare-url="{{ bare }}" data-rating-url="{{ annotated }}" data-view="rating">
+  <div class="flex flex-wrap items-center gap-2 px-4 py-2" role="group" aria-label="图表标注" data-gt-chart-options{% if not annotated %} hidden style="display:none"{% endif %}>
+    <button type="button" class="btn btn-primary btn-sm" data-chart-mode="rating" aria-pressed="true">有标注</button>
+    <button type="button" class="btn btn-ghost btn-sm" data-chart-mode="blind" aria-pressed="false">裸图</button>
+    <span class="text-sm text-gray-500" data-gt-chart-status role="status"></span>
+  </div>
+  <div class="gt-chart-frame" data-gt-chart-frame data-chart-state="loading">
+    <a data-gt-chart-link href="{{ annotated or bare }}" target="_blank" rel="noopener" title="点击查看原始大图" aria-busy="true"><img data-gt-chart-image src="{{ annotated or bare }}" alt="{{ '六维标注 K 线图' if annotated else '冻结行情裸图' }}" loading="eager" decoding="async"></a>
+    <div class="gt-chart-message" data-gt-chart-loading role="status">
+      <span class="gt-chart-spinner" aria-hidden="true"></span>
+      正在加载图表…
+    </div>
+    <div class="gt-chart-message" data-gt-chart-error role="status" hidden>图表加载失败</div>
+  </div>
+</div>
+{% endmacro %}

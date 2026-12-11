@@ -1,11 +1,11 @@
 """品种库 API"""
+import re
 import uuid
 import logging
-import threading
 from datetime import datetime
 from typing import Optional
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from web.database import get_db
 from web.services.state_machine import transition_stock, batch_transition
@@ -19,6 +19,21 @@ class AddStockReq(BaseModel):
     symbol: str
     source_type: str = "manual"
     watch_status: str = "pending"
+
+    @field_validator('symbol')
+    @classmethod
+    def valid_symbol(cls,value):
+        value = value.strip().upper()
+        if not re.fullmatch(r'[A-Z0-9.^-]{1,20}',value):
+            raise ValueError('股票代码格式无效')
+        return value
+
+    @field_validator('watch_status')
+    @classmethod
+    def valid_status(cls,value):
+        if value not in ('pending','idle'):
+            raise ValueError('新建品种只能进入待入库或在库状态')
+        return value
 
 
 class BatchActionReq(BaseModel):
@@ -34,62 +49,13 @@ def _detect_market(symbol: str) -> str:
 
 
 def _trigger_background_analysis(stock_id: str, symbol: str):
-    """在后台线程中对单只股票执行六维分析 + 基本面分析"""
-    import json
-    from web.services.analysis import analyze_stock
-    from web.services.fundamentals import refresh_fundamentals
-    from web import config
-
-    def _run():
-        # 1. 基本面分析（先执行，即使六维分析失败也能保留基本面数据）
-        try:
-            refresh_fundamentals(stock_id)
-        except Exception as e:
-            logger.warning(f"基本面分析 {symbol} 失败: {e}")
-
-        # 2. 六维分析
-        try:
-            result = analyze_stock(symbol, chart_dir=str(config.CHARTS_DIR))
-            with get_db() as conn:
-                conn.execute("""
-                    UPDATE stocks SET
-                        status='completed',
-                        symbol_name=?, market=?,
-                        score_card_json=?, chart_path=?,
-                        dl_grade=?, pt_grade=?, lk_grade=?,
-                        sf_grade=?, ty_grade=?, dn_grade=?,
-                        conclusion=?, position_size=?,
-                        analyzed_at=?, updated_at=?
-                    WHERE id=?
-                """, (
-                    result['symbol_name'], result['market'],
-                    json.dumps(result['score_card'], ensure_ascii=False),
-                    result['chart_path'],
-                    result['grades']['dl_grade'],
-                    result['grades']['pt_grade'],
-                    result['grades']['lk_grade'],
-                    result['grades']['sf_grade'],
-                    result['grades']['ty_grade'],
-                    result['grades']['dn_grade'],
-                    result['conclusion'],
-                    result['position_size'],
-                    datetime.now().isoformat(),
-                    datetime.now().isoformat(),
-                    stock_id,
-                ))
-        except Exception as e:
-            logger.warning(f"自动分析 {symbol} 失败: {e}")
-            try:
-                with get_db() as conn:
-                    conn.execute(
-                        "UPDATE stocks SET status='error', error_message=? WHERE id=?",
-                        (str(e)[:500], stock_id)
-                    )
-            except Exception:
-                pass
-
-    t = threading.Thread(target=_run, daemon=True)
-    t.start()
+    from web.services.analysis_tasks import get_task_manager, TaskConflict, QueueFull
+    try:
+        return get_task_manager().submit([stock_id],with_fundamentals=True)
+    except (TaskConflict,QueueFull) as exc:
+        # The stock is already saved; submission failure must not pretend it was not added.
+        logger.warning('品种已保存，分析未提交 %s: %s',symbol,exc)
+        return {'analysis_queued':False,'warning':str(exc)}
 
 
 @router.get("/stocks")
@@ -112,7 +78,7 @@ def list_universe_stocks(
         params = []
 
         # 品种库只显示没有 end_date 的股票（排除标注数据）
-        conditions.append("s.end_date IS NULL")
+        conditions.append("s.end_date IS NULL AND s.is_gt_sample=0")
         
         if watch_status and watch_status != 'all':
             statuses = watch_status.split(",")
@@ -158,13 +124,14 @@ def list_universe_stocks(
                    s.analyzed_at, s.created_at, s.updated_at, s.kline_end_time
             FROM stocks s
             {where}
-            ORDER BY s.updated_at DESC, s.created_at DESC
-        """, params).fetchall()
+            ORDER BY s.updated_at DESC, s.created_at DESC, s.id ASC
+            LIMIT ? OFFSET ?
+        """, [*params,page_size,(page-1)*page_size]).fetchall()
+        total = conn.execute(f"SELECT COUNT(*) FROM stocks s {where}",params).fetchone()[0]
 
-    total = len(rows)
     total_pages = max(1, (total + page_size - 1) // page_size)
     offset = (page - 1) * page_size
-    paged = rows[offset:offset + page_size]
+    paged = rows
 
     return {
         "items": [dict(r) for r in paged],
@@ -175,47 +142,25 @@ def list_universe_stocks(
     }
 
 
-@router.post("/add")
-def add_to_universe(req: AddStockReq):
-    """手动添加品种到品种库，自动检测市场并触发六维分析"""
-    symbol = req.symbol.strip().upper()
-    if not symbol:
-        raise HTTPException(400, "股票代码不能为空")
-
-    now = datetime.now().isoformat()
-    stock_id = str(uuid.uuid4())
+@router.post('/add')
+def add_universe_stock(req: AddStockReq):
+    symbol = req.symbol
     market = _detect_market(symbol)
-
+    now = datetime.now().isoformat()
     with get_db() as conn:
-        # 检查是否已存在
-        existing = conn.execute(
-            "SELECT id, watch_status FROM stocks WHERE symbol=? AND COALESCE(end_date,'')=''",
-            (symbol,)
-        ).fetchone()
-
+        conn.execute('BEGIN IMMEDIATE')
+        existing = conn.execute("SELECT id,watch_status FROM stocks WHERE symbol=? AND end_date IS NULL AND is_gt_sample=0",(symbol,)).fetchone()
+        if existing and existing['watch_status'] not in ('none','removed'):
+            return {'ok':False,'message':f"该品种已在品种库中 (状态: {existing['watch_status']})"}
+        stock_id = existing['id'] if existing else str(uuid.uuid4())
         if existing:
-            ws = existing['watch_status'] or 'none'
-            if ws == 'removed':
-                transition_stock(existing['id'], 'idle', '重新添加')
-                _trigger_background_analysis(existing['id'], symbol)
-                return {"ok": True, "stock_id": existing['id'], "message": "已从移除状态恢复，正在自动分析..."}
-            if ws != 'none':
-                return {"ok": False, "message": f"该品种已在品种库中 (状态: {ws})"}
-            conn.execute(
-                "UPDATE stocks SET watch_status=?, source_type=?, market=?, updated_at=? WHERE id=?",
-                (req.watch_status, req.source_type, market, now, existing['id'])
-            )
-            _trigger_background_analysis(existing['id'], symbol)
-            return {"ok": True, "stock_id": existing['id'], "message": "已加入品种库，正在自动分析..."}
-
-        conn.execute(
-            """INSERT INTO stocks (id, symbol, market, watch_status, source_type, created_at, updated_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?)""",
-            (stock_id, symbol, market, req.watch_status, req.source_type, now, now)
-        )
-
-    _trigger_background_analysis(stock_id, symbol)
-    return {"ok": True, "stock_id": stock_id, "message": "已添加到品种库，正在自动分析..."}
+            status = 'pending' if existing['watch_status']=='removed' else req.watch_status
+            conn.execute("UPDATE stocks SET watch_status=?,source_type=?,market=?,updated_at=? WHERE id=?",(status,req.source_type,market,now,stock_id))
+        else:
+            conn.execute("INSERT INTO stocks(id,symbol,market,watch_status,source_type,status,created_at,updated_at) VALUES (?,?,?,?,?,'pending',?,?)",(stock_id,symbol,market,req.watch_status,req.source_type,now,now))
+    submitted = _trigger_background_analysis(stock_id,symbol) or {}
+    warning = submitted.get('warning')
+    return {'ok':True,'stock_id':stock_id,'message':'已添加到品种库，'+ ('请稍后手动提交分析' if warning else '正在自动分析...'),**submitted}
 
 
 @router.post("/batch-action")
@@ -329,12 +274,12 @@ def universe_stats():
         rows = conn.execute("""
             SELECT watch_status, COUNT(*) as cnt
             FROM stocks
-            WHERE watch_status != 'none' AND end_date IS NULL
+            WHERE watch_status != 'none' AND end_date IS NULL AND is_gt_sample=0
             GROUP BY watch_status
         """).fetchall()
         # 计算总数（排除标注数据）
         total_row = conn.execute("""
-            SELECT COUNT(*) as cnt FROM stocks WHERE watch_status != 'none' AND end_date IS NULL
+            SELECT COUNT(*) as cnt FROM stocks WHERE watch_status != 'none' AND end_date IS NULL AND is_gt_sample=0
         """).fetchone()
     stats = {r['watch_status']: r['cnt'] for r in rows}
     stats['all'] = total_row['cnt'] if total_row else 0

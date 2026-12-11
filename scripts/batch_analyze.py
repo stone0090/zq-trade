@@ -9,6 +9,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core import fetch_kline, detect_market, get_stock_name, run_full_analysis, AnalyzerConfig
+from core.analyzer.scorer import validate_analysis_direction
 from core.report.chart import _build_chart
 import matplotlib.pyplot as plt
 
@@ -27,7 +28,8 @@ STOCKS = [
 OUTPUT_DIR = Path("charts/test")
 
 
-def main():
+def main(*, direction='long'):
+    validate_analysis_direction(direction)
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     total = len(STOCKS)
     print(f"共 {total} 只股票，图表输出到 {OUTPUT_DIR}/\n")
@@ -58,7 +60,8 @@ def main():
 
         # 分析
         config = AnalyzerConfig()
-        card = run_full_analysis(df, symbol=symbol, config=config, market=market)
+        card = run_full_analysis(df, symbol=symbol, config=config, market=market,
+                                 direction=direction)
         card.symbol_name = get_stock_name(symbol)
         card.market = market
 

@@ -1,0 +1,43 @@
+<style>
+.list-header{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;flex-wrap:wrap;margin-bottom:18px}.list-header h1{font-size:24px;font-weight:700;margin:0 0 8px}.list-header p{font-size:13px;color:#6b7280;margin:0}.list-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.list-filters{display:flex;gap:12px;align-items:center;flex-wrap:wrap;padding:16px;background:#fff;border:1px solid #e5e7eb;border-radius:10px;margin-bottom:16px}.list-filters input[type=text]{width:120px;height:38px;padding:8px 12px;border:1px solid #d1d5db;border-radius:8px}.list-filters select{height:38px;font-size:13px}.list-filters label{display:flex;gap:8px;align-items:center;font-size:13px}.list-bulk{background:#eff6ff;border:1px solid #dbeafe;border-radius:8px;padding:12px;margin-bottom:16px;gap:8px;align-items:center;flex-wrap:wrap}.list-table-card{background:white;border:1px solid #e5e7eb;border-radius:10px;overflow:hidden}.list-table-scroll{overflow-x:auto}.list-table{width:100%;min-width:1120px;table-layout:fixed;font-size:13px}.list-table th:nth-child(2){width:150px}.list-table th:nth-child(5){width:190px}.list-table th:last-child{width:264px}.list-table th:nth-child(4){width:220px}.list-time{white-space:nowrap;font-variant-numeric:tabular-nums}.list-table th,.list-table td{box-sizing:border-box}.list-table th{background:#f9fafb;border-bottom:1px solid #e5e7eb;padding:12px;text-align:left;font-weight:500;color:#6b7280;white-space:nowrap}.list-table td{padding:12px;border-bottom:1px solid #f1f5f9;vertical-align:middle}.list-table tbody tr:hover{background:#f8fbff}.list-table .select-cell{width:36px;text-align:center}.stock-cell{width:150px;max-width:150px}.stock-info{width:100%;max-width:100%;min-width:0}.stock-code{font-family:monospace;font-weight:700;font-size:14px;display:inline-block;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;vertical-align:middle}.stock-name{display:block;width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#6b7280;font-size:12px;margin-top:4px}.stock-top{display:flex;gap:8px;align-items:center}.list-tag-cell{max-width:200px}.list-tag-group{display:flex;gap:4px;flex-wrap:wrap}.list-tag{max-width:100%;overflow-wrap:anywhere;display:inline-block;background:#f3f4f6;color:#4b5563;padding:2px 6px;border-radius:5px;font-size:12px}.list-muted{font-size:12px;color:#9ca3af;margin-top:4px}.list-status-error{max-width:160px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#dc2626;font-size:12px;margin-top:4px}.list-grades{display:grid;grid-template-columns:repeat(3,max-content);gap:4px 3px}.data-list .list-grades .tag{font-size:11px;padding:1px 4px}.list-grade{display:flex;gap:4px;align-items:center;font-size:11px;color:#6b7280}.list-row-actions{display:flex;gap:6px;align-items:center;white-space:nowrap}.list-more{position:relative}.list-more summary{list-style:none;cursor:pointer}.list-more[open] .more-menu{display:grid;gap:6px;padding:8px;background:white;border:1px solid #e5e7eb;border-radius:8px}.list-pagination{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;padding:12px 16px;border-top:1px solid #e5e7eb;font-size:12px;color:#6b7280}.list-pagination-left,.list-pagination-right{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.list-empty{text-align:center;padding:40px;color:#9ca3af}.list-filters .btn{height:38px}.data-list .btn-sm{height:30px;font-size:12px}.data-list .tag{font-size:12px}
+.list-pagination select{height:30px;padding:2px 8px;border:1px solid #d1d5db;border-radius:6px;font-size:12px}
+.list-help{display:inline-flex;align-items:center;justify-content:center;width:14px;height:14px;border:1px solid #9ca3af;border-radius:50%;font-size:10px;color:#6b7280;cursor:help;font-weight:400;vertical-align:middle;margin-left:3px}
+</style>
+<style>
+.list-help{padding:0;background:transparent;line-height:1}.list-help-popover{position:fixed;z-index:100;width:300px;max-width:calc(100vw - 24px);padding:12px 14px;border:1px solid #e5e7eb;border-radius:8px;background:#fff;color:#374151;font-size:13px;line-height:1.6;white-space:pre-line;box-shadow:0 6px 20px #0002}
+</style>
+<script>
+function listDateTime(value){if(!value)return '-';const text=String(value);const match=text.match(/^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2})(?::(\d{2}))?/);return match?match[1]+' '+match[2]+':'+(match[3]||'00'):text;}
+
+document.addEventListener('DOMContentLoaded',()=>{
+ let active=null,pop=null;
+ function close(){if(active)active.setAttribute('aria-expanded','false');if(pop)pop.remove();active=null;pop=null;}
+ document.querySelectorAll('.list-help').forEach(old=>{
+  const button=document.createElement('button');button.type='button';button.className=old.className;button.textContent='?';button.dataset.help=old.title;button.setAttribute('aria-label',old.getAttribute('aria-label'));button.setAttribute('aria-expanded','false');old.replaceWith(button);
+  button.addEventListener('click',event=>{
+   event.stopPropagation();if(active===button){close();return;}close();active=button;button.setAttribute('aria-expanded','true');
+   pop=document.createElement('div');pop.className='list-help-popover';pop.setAttribute('role','tooltip');pop.textContent=button.dataset.help;document.body.append(pop);
+   const rect=button.getBoundingClientRect();const width=pop.getBoundingClientRect().width;pop.style.left=Math.max(12,Math.min(rect.left,window.innerWidth-width-12))+'px';pop.style.top=Math.max(12,Math.min(rect.bottom+8,window.innerHeight-pop.getBoundingClientRect().height-12))+'px';
+  });
+ });
+ document.addEventListener('click',event=>{if(pop&&!pop.contains(event.target))close();});document.addEventListener('keydown',event=>{if(event.key==='Escape')close();});window.addEventListener('resize',close);window.addEventListener('scroll',close,true);
+});
+</script>
+
+<style>
+.list-more .more-menu{display:none!important}.list-floating-menu{position:fixed;z-index:110;display:grid;gap:2px;min-width:170px;padding:6px;background:#fff;border:1px solid #e5e7eb;border-radius:9px;box-shadow:0 8px 24px #0002}.list-floating-menu .btn{width:100%;justify-content:flex-start;text-align:left;background:transparent;border:0;height:34px;font-size:12px;padding:0 10px}.list-floating-menu .btn:hover{background:#eff6ff;color:#2563eb}
+</style>
+<script>
+document.addEventListener('DOMContentLoaded',()=>{
+ let owner=null,menu=null,timer=null;
+ const cancel=()=>{clearTimeout(timer);timer=null;};
+ function close(){cancel();if(owner){owner.open=false;owner.querySelector('summary').setAttribute('aria-expanded','false');if(menu){menu.classList.remove('list-floating-menu');menu.classList.add('more-menu');owner.append(menu);}}owner=null;menu=null;}
+ function delayed(){cancel();timer=setTimeout(close,180);}
+ function open(details){cancel();if(owner===details)return;close();owner=details;owner.open=true;const trigger=owner.querySelector('summary');trigger.setAttribute('aria-expanded','true');menu=owner.querySelector('.more-menu');menu.classList.remove('more-menu');menu.classList.add('list-floating-menu');document.body.append(menu);const r=trigger.getBoundingClientRect(),m=menu.getBoundingClientRect();menu.style.left=Math.max(8,Math.min(r.right-m.width,innerWidth-m.width-8))+'px';menu.style.top=(r.bottom+m.height+4<=innerHeight?r.bottom+4:Math.max(8,r.top-m.height-4))+'px';menu.onpointerenter=cancel;menu.onpointerleave=delayed;menu.onfocusin=cancel;menu.onfocusout=delayed;menu.onclick=()=>setTimeout(close,0);}
+ document.addEventListener('pointerover',e=>{const d=e.target.closest('.list-more');if(d)open(d);});
+ document.addEventListener('pointerout',e=>{const d=e.target.closest('.list-more');if(d&&!d.contains(e.relatedTarget))delayed();});
+ document.addEventListener('focusin',e=>{const d=e.target.closest('.list-more');if(d)open(d);});
+ document.addEventListener('click',e=>{const trigger=e.target.closest('.list-more summary');if(trigger){e.preventDefault();open(trigger.closest('.list-more'));}else if(menu&&!menu.contains(e.target))close();});
+ document.addEventListener('keydown',e=>{if(e.key==='Escape')close();});window.addEventListener('scroll',close,true);window.addEventListener('resize',close);
+});
+</script>

@@ -55,10 +55,13 @@ def api_manual_order(req: ManualOrderReq):
             raise HTTPException(404, "股票不存在")
         stock_dict = dict(stock)
 
-    if req.price:
+    if req.price is not None:
         stock_dict['last_price'] = req.price
 
-    result = execute_paper_trade(stock_dict)
+    try:
+        result = execute_paper_trade(stock_dict, req.direction, req.stop_loss, req.take_profit)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc))
     if not result:
         raise HTTPException(400, "下单失败：可能已达最大持仓或无有效价格")
     return result
@@ -69,7 +72,7 @@ def api_close_order(req: CloseOrderReq):
     """平仓"""
     # 获取平仓价
     close_price = req.close_price
-    if not close_price:
+    if close_price is None:
         with get_db() as conn:
             order = conn.execute(
                 "SELECT stock_id FROM paper_orders WHERE id=?", (req.order_id,)
@@ -81,7 +84,7 @@ def api_close_order(req: CloseOrderReq):
                 if stock and stock['last_price']:
                     close_price = stock['last_price']
 
-    if not close_price:
+    if close_price is None:
         raise HTTPException(400, "请提供平仓价格")
 
     result = close_order(req.order_id, close_price, req.reason)

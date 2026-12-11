@@ -66,3 +66,31 @@ Thumbs.db
 
 # Windows reserved names
 nul
+
+# Local runtime files and private backups
+/data/backups/
+/data/gt-candidates/
+*.db-wal
+*.db-shm
+*.runtime.lock
+
+# Runtime caches, acceptance dumps, and generated reports
+/data/research-acceptance/
+/data/version_scan/
+/data/normal_quote_cache/
+/data/gt_rule_replays/
+/data/gt_rating_results/
+/data/gt-samples/
+/data/gt-holdout/
+/data/gt-holdout-display/
+/data/.gt-holdout-*/
+/data/universe-sources/
+/data/security-sources/
+/data/model-request-gates/
+/data/video-case-review/
+/data/gt-quality-review.json
+*.db.bak-shm
+*.db.bak-wal
+/web/static/reports/
+/web/static/gt-quality-scope.json
+/logs*/

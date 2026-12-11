@@ -2,7 +2,8 @@
 {% block title %}ZQ-Trade 仪表盘{% endblock %}
 
 {% block content %}
-<h1 class="text-2xl font-bold text-gray-800 mb-6">仪表盘</h1>
+<h1 class="text-2xl font-bold text-gray-800 mb-6">辅助统计</h1>
+<p class="page-help">辅助统计页面。日常操作请使用品种库、扫描运行和交易提醒。</p>
 
 <!-- 监控概览 -->
 <div class="grid grid-cols-5 gap-4 mb-6">
@@ -48,6 +49,15 @@
   </div>
 </div>
 
+<div class="bg-white rounded-lg shadow-sm p-4 mb-6">
+  <h3 class="font-bold text-gray-700 mb-3">分析任务</h3>
+  <div id="analysis-progress" class="text-sm text-gray-500 mb-3">加载中...</div>
+  <div style="overflow-x:auto"><table class="w-full text-sm">
+    <thead><tr><th class="text-left p-2">股票</th><th class="text-left p-2">提交时间</th><th class="text-left p-2">状态</th><th class="text-left p-2">结果或错误</th></tr></thead>
+    <tbody id="analysis-tasks"></tbody>
+  </table></div>
+</div>
+
 <!-- 最近动态 -->
 <div class="grid grid-cols-2 gap-6">
   <!-- 最近任务执行 -->
@@ -88,7 +98,7 @@ async function loadDashboard() {
     // 账户
     document.getElementById('acct-trades').textContent = data.account.total_trades;
     document.getElementById('acct-winrate').textContent = data.account.win_rate + '%';
-    document.getElementById('acct-pf').textContent = data.account.profit_factor;
+    document.getElementById('acct-pf').textContent = data.account.profit_factor ?? '-';
     document.getElementById('acct-dd').textContent = data.account.max_drawdown + '%';
 
     // 最近日志
@@ -103,11 +113,11 @@ async function loadDashboard() {
           kline_refresh:'K线刷新', news_collect:'新闻采集', daily_report:'日报推送'
         };
         const name = jobLabels[l.job_name] || l.job_name;
-        return `<div class="flex items-center gap-2 py-1 border-b border-gray-100">
-          ${icon} <span class="font-medium">${name}</span>
+        return `<div class="flex flex-wrap items-center gap-2 py-1 border-b border-gray-100">
+          ${icon} <span class="font-medium">${escapeHtml(name)}</span>
           <span class="text-gray-400 flex-1 text-right text-xs">${formatTime(l.started_at)}</span>
         </div>
-        ${l.result_summary ? '<div class="text-xs text-gray-500 ml-6 mb-1">' + l.result_summary + '</div>' : ''}`;
+        ${l.result_summary ? '<div class="text-xs text-gray-500 ml-6 mb-1">' + escapeHtml(l.result_summary) + '</div>' : ''}`;
       }).join('');
     }
 
@@ -119,9 +129,9 @@ async function loadDashboard() {
       const typeLabels = {candidate:'候选', signal:'信号', alert:'异动', report:'日报', text:'文本', card:'卡片'};
       notifsEl.innerHTML = data.recent_notifications.map(n => {
         const icon = n.status === 'sent' ? '<span class="text-green-500">&#9679;</span>' : '<span class="text-red-500">&#9679;</span>';
-        return `<div class="flex items-center gap-2 py-1 border-b border-gray-100">
-          ${icon} <span class="text-xs tag tag-B">${typeLabels[n.type]||n.type}</span>
-          <span class="flex-1 truncate">${n.title}</span>
+        return `<div class="flex flex-wrap items-center gap-2 py-1 border-b border-gray-100">
+          ${icon} <span class="text-xs tag tag-B">${escapeHtml(typeLabels[n.type]||n.type)}</span>
+          <span class="flex-1 truncate">${escapeHtml(n.title)}</span>
           <span class="text-gray-400 text-xs">${formatTime(n.created_at)}</span>
         </div>`;
       }).join('');
@@ -137,6 +147,16 @@ function formatTime(t) {
   return `${(d.getMonth()+1).toString().padStart(2,'0')}-${d.getDate().toString().padStart(2,'0')} ${d.getHours().toString().padStart(2,'0')}:${d.getMinutes().toString().padStart(2,'0')}`;
 }
 
+async function loadAnalysisTasks() {
+  try {
+    const [progress,tasks] = await Promise.all([api('/api/stocks/progress'),api('/api/stocks/tasks?limit=10')]);
+    document.getElementById('analysis-progress').textContent = progress.running ? '运行中 '+(progress.current_symbol||'')+' · 排队 '+progress.queued+' 项' : '当前无运行任务';
+    const states = {queued:'排队中',running:'运行中',completed:'已完成',failed:'失败',cancelled:'已取消',interrupted:'重启中断'};
+    document.getElementById('analysis-tasks').innerHTML = tasks.length ? tasks.map(t=>'<tr class="border-t"><td class="p-2">'+escapeHtml(t.symbol)+'</td><td class="p-2">'+formatTime(t.created_at)+'</td><td class="p-2">'+escapeHtml(states[t.state]||t.state)+'</td><td class="p-2">'+escapeHtml(t.error_message||'-')+'</td></tr>').join('') : '<tr><td colspan="4" class="p-2 text-gray-400">暂无分析任务</td></tr>';
+  } catch(error) { document.getElementById('analysis-progress').textContent=error.message; }
+}
+loadAnalysisTasks();
+setInterval(loadAnalysisTasks,5000);
 loadDashboard();
 setInterval(loadDashboard, 60000);
 </script>

@@ -1,9 +1,15 @@
 """CSV 导出服务"""
+import os
+import tempfile
+import threading
+from pathlib import Path
 import csv
 import io
 import json
 from web import config
 
+
+_csv_lock = threading.Lock()
 
 # ─── CSV 表头定义 ───
 
@@ -90,7 +96,7 @@ def _extract_score_card_fields(score_card_json):
     return fields
 
 
-def _build_full_query(extra_join='', extra_where='', params=()):
+def _build_full_query(extra_join='', extra_where='', params=(), current_ratings=False):
     """构建完整查询，返回包含所有字段的行"""
     query = f"""
         SELECT s.id, s.symbol, s.symbol_name, s.market, s.end_date, s.analyzed_at,
@@ -104,7 +110,7 @@ def _build_full_query(extra_join='', extra_where='', params=()):
                l.ty_grade AS label_ty, l.ty_note,
                l.dn_grade AS label_dn, l.dn_note,
                l.verdict, l.reason
-        FROM stocks s
+        FROM {'gt_rating_library' if current_ratings else 'stocks'} s
         {extra_join}
         LEFT JOIN labels l ON l.stock_id = s.id
         {extra_where}
@@ -188,33 +194,80 @@ def _rows_to_csv(conn, rows, writer):
         ])
 
 
-def sync_labels_to_csv(conn):
-    """将所有已标注数据同步写入 labeled_cases.csv，供分析模块自回归测试使用。
-    包含完整的算法结果、关键指标、人工标注对比数据。
-    """
-    query, params = _build_full_query(
-        extra_where='WHERE l.id IS NOT NULL'
-    )
+def _write_labels_csv(conn, target):
+    query, params = _build_full_query(extra_where='WHERE l.id IS NOT NULL')
     rows = conn.execute(query, params).fetchall()
+    target = Path(target)
+    target.parent.mkdir(parents=True, exist_ok=True)
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(mode='w', encoding='utf-8', newline='',
+                                         dir=target.parent, delete=False) as stream:
+            temporary = stream.name
+            writer = csv.writer(stream)
+            writer.writerow(CSV_HEADERS)
+            _rows_to_csv(conn, rows, writer)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, target)
+    finally:
+        if temporary and os.path.exists(temporary):
+            os.unlink(temporary)
 
-    with open(str(config.LABELED_CASES_CSV), 'w', encoding='utf-8', newline='') as f:
-        writer = csv.writer(f)
-        writer.writerow(CSV_HEADERS)
-        _rows_to_csv(conn, rows, writer)
+
+def sync_labels_to_csv(conn):
+    """Compatibility helper for explicit exports; writes an atomic full snapshot."""
+    with _csv_lock:
+        _write_labels_csv(conn, config.LABELED_CASES_CSV)
 
 
-def export_csv(conn, tag_id: str = None) -> str:
+def sync_csv_projection(db_path=None, csv_path=None, force=False):
+    """Serialize a committed snapshot. The dirty version survives failed file writes."""
+    from web.database import get_connection
+    with _csv_lock:
+        conn = get_connection(db_path)
+        try:
+            exists = conn.execute("SELECT 1 FROM sqlite_master WHERE name='projection_state'").fetchone()
+            if not exists:
+                return False
+            conn.execute('BEGIN IMMEDIATE')
+            row = conn.execute("SELECT * FROM projection_state WHERE name='labels_csv'").fetchone()
+            if not force and row['version'] == row['synced_version']:
+                return False
+            _write_labels_csv(conn, csv_path or config.LABELED_CASES_CSV)
+            conn.execute("UPDATE projection_state SET synced_version=version WHERE name='labels_csv'")
+            conn.commit()
+            return True
+        except Exception:
+            conn.rollback()
+            raise
+        finally:
+            conn.close()
+
+
+def projection_status():
+    from web.database import get_connection
+    conn = get_connection()
+    try:
+        row = conn.execute("SELECT version,synced_version FROM projection_state WHERE name='labels_csv'").fetchone()
+        return {'pending': row['version'] != row['synced_version'], **dict(row)}
+    finally:
+        conn.close()
+
+
+def export_csv(conn, tag_id: str = None, *, filters=None, sort_field='kline_end_time', sort_order='desc',
+               test_rows=()) -> str:
     """导出数据为 CSV 字符串（包含完整的算法+标注信息）。
     tag_id 为 None 时导出全部数据，否则只导出该 tag 下的。
     """
-    if tag_id:
-        query, params = _build_full_query(
-            extra_join='JOIN stock_tags st ON st.stock_id = s.id',
-            extra_where='WHERE st.tag_id = ?',
-            params=(tag_id,)
-        )
-    else:
-        query, params = _build_full_query()
+    from web.services.gt_query import filters as sample_filters
+    where, params = sample_filters(tag_id=tag_id, **(filters or {}))
+    query, params = _build_full_query(extra_where=where, params=params, current_ratings=True)
+    allowed = {'symbol','symbol_name','kline_end_time','created_at','end_date'}
+    if sort_field not in allowed or sort_order not in ('asc','desc'):
+        raise ValueError('排序参数无效')
+    order = "CASE WHEN LENGTH(s.end_date)=10 THEN s.end_date || CASE WHEN s.market='cn' THEN ' 15:00:00' ELSE ' 16:00:00' END ELSE s.end_date END" if sort_field == 'end_date' else 's.' + sort_field
+    query = query.replace('ORDER BY s.symbol', 'ORDER BY ' + order + ' ' + sort_order.upper() + ',s.id ASC')
 
     rows = conn.execute(query, params).fetchall()
 
@@ -222,4 +275,14 @@ def export_csv(conn, tag_id: str = None) -> str:
     writer = csv.writer(output)
     writer.writerow(CSV_HEADERS)
     _rows_to_csv(conn, rows, writer)
+    for row in test_rows:
+        values = {key: row[key] for key in ('symbol','symbol_name','market','end_date')}
+        values['tags'] = ', '.join(row['tags'])
+        label = row['human_gt'] or {}
+        for dim in ('dl','pt','lk','sf','ty','dn'):
+            values[f'algo_{dim.upper()}'] = row['system_judgment'].get(dim+'_grade')
+            values[f'label_{dim.upper()}'] = label.get(dim+'_grade')
+            values[dim+'_note'] = label.get(dim+'_note')
+        values.update(verdict=label.get('verdict'), reason=label.get('reason'))
+        writer.writerow([_safe(values.get(key)) for key in CSV_HEADERS])
     return output.getvalue()

@@ -55,7 +55,10 @@ def api_update_trigger(job_id: str, req: UpdateJobTriggerReq):
     """更新任务调度周期"""
     if req.trigger not in ('cron', 'interval'):
         raise HTTPException(400, "trigger 必须是 cron 或 interval")
-    ok = update_job_trigger(job_id, req.trigger, req.trigger_args)
+    try:
+        ok = update_job_trigger(job_id, req.trigger, req.trigger_args)
+    except (ValueError, TypeError) as exc:
+        raise HTTPException(400, str(exc))
     if not ok:
         raise HTTPException(400, f"任务 {job_id} 不存在或更新失败")
     return {"ok": True, "message": f"已更新 {job_id} 的调度周期"}

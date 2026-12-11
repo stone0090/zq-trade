@@ -1,8 +1,9 @@
 """系统设置 API"""
+import math
 import uuid
 from datetime import datetime
 from typing import Optional
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
 
 from web.database import get_db
@@ -24,7 +25,13 @@ def list_settings():
     """获取所有设置"""
     with get_db() as conn:
         rows = conn.execute("SELECT key, value, updated_at FROM settings ORDER BY key").fetchall()
-    return [dict(r) for r in rows]
+    from web.services.runtime_settings import INTEGER_SETTINGS
+    values = {r['key']:dict(r) for r in rows}
+    for key, (default, _, _) in INTEGER_SETTINGS.items():
+        values.setdefault(key, {'key':key,'value':str(default),'updated_at':None})
+    values.setdefault('scan_paused', {'key':'scan_paused','value':'0','updated_at':None})
+    values.setdefault('scan_model_transport_protocol', {'key':'scan_model_transport_protocol','value':'json_v1','updated_at':None})
+    return list(values.values())
 
 
 @router.get("/{key}")
@@ -40,20 +47,31 @@ def get_setting(key: str):
 @router.put("")
 def save_settings(req: SettingBatch):
     """批量保存设置"""
-    now = datetime.now().isoformat()
+    for item in req.items:
+        if item.key in ('risk_pct','risk_per_trade','stop_loss_pct','initial_capital','atr_multiplier','max_positions'):
+            try:
+                number = float(item.value)
+                if not math.isfinite(number) or number <= 0:
+                    raise ValueError()
+                if item.key in ('risk_pct','risk_per_trade','stop_loss_pct') and number >= 100:
+                    raise ValueError()
+                if item.key == 'max_positions' and not number.is_integer():
+                    raise ValueError()
+            except ValueError:
+                raise HTTPException(400, f'{item.key} 的数值无效')
+        if item.key == 'opportunities_base_url' and item.value:
+            from urllib.parse import urlparse
+            url=urlparse(item.value)
+            if url.scheme not in ('http','https') or not url.netloc or url.username or url.query or url.fragment:
+                raise HTTPException(400,'机会详情地址应为不带账号、查询参数的 HTTP/HTTPS 地址')
+        from web.services.runtime_settings import validate
+        try:validate(item.key,item.value)
+        except ValueError as exc:raise HTTPException(400,str(exc))
+        if item.key == 'stop_loss_type' and item.value not in ('percent','atr','structure'):
+            raise HTTPException(400,'不支持的止损类型')
+    from web.services.runtime_settings import save
     with get_db() as conn:
-        for item in req.items:
-            existing = conn.execute("SELECT key FROM settings WHERE key=?", (item.key,)).fetchone()
-            if existing:
-                conn.execute(
-                    "UPDATE settings SET value=?, updated_at=? WHERE key=?",
-                    (item.value, now, item.key)
-                )
-            else:
-                conn.execute(
-                    "INSERT INTO settings (key, value, updated_at) VALUES (?, ?, ?)",
-                    (item.key, item.value, now)
-                )
+        save(conn, [(item.key,item.value) for item in req.items])
     return {"ok": True, "count": len(req.items)}
 
 

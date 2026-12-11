@@ -1,0 +1,22 @@
+<script>
+const instrumentEditTagPicker = new TagPicker('edit-instrument-tags');
+let editingInstrument = null, instrumentSaved = null;
+function openInstrumentEditor(stock, onSaved) {
+  editingInstrument=stock;instrumentSaved=onSaved;
+  document.getElementById('edit-code').textContent=stock.symbol+' · '+({cn:'A股',hk:'港股',us:'美股'}[stock.market]||stock.market);
+  document.getElementById('edit-name').value=stock.symbol_name||'';
+  instrumentEditTagPicker.set(stock.tags||[]);
+  document.getElementById('edit-dialog').showModal();
+}
+async function saveInstrument() {
+  const name=document.getElementById('edit-name').value.trim();
+  if(!name){showToast('请输入名称','error');return;}
+  try {
+    await api('/api/scanner/instruments/'+encodeURIComponent(editingInstrument.id)+'/metadata',
+              {method:'PUT',body:JSON.stringify({name,tags:instrumentEditTagPicker.values()})});
+    document.getElementById('edit-dialog').close();
+    if(instrumentSaved) await instrumentSaved();
+    showToast('品种已更新');
+  } catch(error){showToast(error.message,'error');}
+}
+</script>

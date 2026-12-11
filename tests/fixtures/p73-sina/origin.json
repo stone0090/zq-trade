@@ -1,0 +1,13 @@
+{
+  "scope": "actual P72 Sina snapshot copied for offline replay; not a new HTTP or GT",
+  "url": "https://quotes.sina.cn/cn/api/jsonp_v2.php/var/CN_MarketDataService.getKLineData?symbol=sz000009&scale=60&ma=no&datalen=1500",
+  "snapshot_observed_at": "2026-10-06T16:57:49.206004+00:00",
+  "evaluation_cutoff": "2026-10-06T16:57:49.206004+00:00",
+  "response_sha256": "325f5105c66784bcbf22eda0ffe0f81dfec2f69dffa64c07f763d52fb38d316f",
+  "headers": {
+    "Date": "Tue, 06 Oct 2026 16:57:49 GMT",
+    "Content-Type": "application/javascript; charset=gbk"
+  },
+  "P72_prefetch_cutoff": "2026-10-06T16:57:46.413185+00:00",
+  "replay_cutoff_scope": "offline replay evaluated at the original complete snapshot observation instant; P72 prefetched cutoff retained and must fail capture qualification"
+}

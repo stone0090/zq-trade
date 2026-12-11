@@ -1,0 +1,172 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "request_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "task_id": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source": {
+      "type": "string",
+      "minLength": 1
+    },
+    "source_sha256": {
+      "type": "string",
+      "minLength": 1
+    },
+    "image_sha256": {
+      "type": "string",
+      "minLength": 1
+    },
+    "decision_cutoff": {
+      "type": "string",
+      "minLength": 1
+    },
+    "timezone": {
+      "type": "string",
+      "minLength": 1
+    },
+    "mode": {
+      "type": "string",
+      "minLength": 1
+    },
+    "direction": {
+      "type": "string",
+      "minLength": 1
+    },
+    "evaluation_stage": {
+      "type": "string",
+      "minLength": 1
+    },
+    "branch": {
+      "type": "string",
+      "minLength": 1
+    },
+    "rule_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "time_qualification": {
+      "type": "string",
+      "minLength": 1
+    },
+    "input_sha256": {
+      "type": "string",
+      "minLength": 1
+    },
+    "distribution": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "instrument_type": {
+      "type": "string"
+    },
+    "bars": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": [
+          "bar_id",
+          "source_time",
+          "open",
+          "high",
+          "low",
+          "close",
+          "volume"
+        ],
+        "properties": {
+          "bar_id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "source_time": {
+            "type": "string",
+            "minLength": 1
+          },
+          "open": {
+            "type": "number"
+          },
+          "high": {
+            "type": "number"
+          },
+          "low": {
+            "type": "number"
+          },
+          "close": {
+            "type": "number"
+          },
+          "volume": {
+            "type": "number"
+          },
+          "bar_open": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "bar_close": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "available_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "bar_time_convention": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "market": {
+      "enum": [
+        "cn",
+        "hk",
+        "us",
+        "crypto",
+        "forex",
+        "futures",
+        "unknown"
+      ]
+    }
+  },
+  "required": [
+    "version",
+    "request_id",
+    "task_id",
+    "source",
+    "source_sha256",
+    "image_sha256",
+    "decision_cutoff",
+    "timezone",
+    "mode",
+    "direction",
+    "evaluation_stage",
+    "branch",
+    "rule_version",
+    "time_qualification",
+    "input_sha256",
+    "distribution",
+    "bars"
+  ],
+  "additionalProperties": false
+}

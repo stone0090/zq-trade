@@ -30,6 +30,7 @@ def analyze_contour(df: pd.DataFrame,
     result = ContourResult()
 
     if structure.kline_count == 0:
+        result.pending = True
         result.reasoning.append("DL未检测到结构，跳过LK分析")
         return result
 
@@ -38,6 +39,7 @@ def analyze_contour(df: pd.DataFrame,
     struct_df = df.iloc[start: end + 1]
 
     if len(struct_df) < config.lk_rolling_window + 2:
+        result.pending = True
         result.reasoning.append("结构区间数据不足，无法评估轮廓")
         return result
 

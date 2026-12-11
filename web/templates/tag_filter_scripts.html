@@ -1,0 +1,25 @@
+<script>
+// Both libraries use scope totals, with zero-count tags kept only while selected.
+// The tag manager and edit picker continue to offer every shared tag.
+function renderLibraryTagFilter(container, tags, selected, onSelect) {
+  container.replaceChildren();
+  for (const tag of [{name:'', label:'全部'}, ...tags.filter(t => t.always || Number(t.stock_count)>0 || t.name===selected)]) {
+    const active = selected===tag.name;
+    const chip = document.createElement('span');
+    chip.className = 'tag cursor-pointer ' + (active ? 'tag-S' : 'bg-gray-100 text-gray-600');
+    chip.textContent = tag.label || tag.name;
+    if (tag.stock_count!==undefined) {
+      const count = document.createElement('span');
+      count.className = 'text-xs opacity-60';
+      count.textContent = ' ('+Number(tag.stock_count)+')';
+      chip.append(count);
+    }
+    chip.setAttribute('role','button');
+    chip.setAttribute('aria-pressed',String(active));
+    chip.tabIndex=0;
+    chip.onclick=()=>onSelect(tag.name);
+    chip.onkeydown=event=>{if(event.key==='Enter'||event.key===' '){event.preventDefault();chip.click();}};
+    container.append(chip);
+  }
+}
+</script>

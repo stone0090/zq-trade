@@ -68,7 +68,7 @@ class FeishuWebhookNotifier(Notifier):
     def send_card(self, title: str, fields: dict, image_url: str = "") -> bool:
         elements = []
         # 构建字段内容
-        field_lines = [f"**{k}**: {v}" for k, v in fields.items()]
+        field_lines = [f"**{k}**: "+(f"[查看图表与评级]({v})" if k=='详情链接' and isinstance(v,str) and v.startswith(('http://','https://')) else str(v)) for k, v in fields.items()]
         elements.append({
             "tag": "div",
             "text": {"tag": "lark_md", "content": "\n".join(field_lines)}
@@ -97,13 +97,14 @@ class FeishuWebhookNotifier(Notifier):
                 timeout=10,
                 headers={"Content-Type": "application/json"}
             )
+            resp.raise_for_status()
             data = resp.json()
             if data.get("code") == 0 or data.get("StatusCode") == 0:
                 return True, ""
             err = data.get("msg") or data.get("StatusMessage") or str(data)
             return False, err
         except Exception as e:
-            return False, str(e)
+            return False, "通知请求失败："+type(e).__name__
 
 
 def get_notifier() -> Optional[Notifier]:

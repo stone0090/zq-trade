@@ -1,0 +1,38 @@
+{
+  "version": "intent-source-p20-v3",
+  "teacher_audio_verified": false,
+  "sources": [
+    {
+      "path": "/Users/stone/Documents/Work/交易体系研究/课程分析/第14课六条件意图原理阶段核读.json",
+      "sha256": "ff7b57cfed217f19c2fa642afdbc051e52ed0a26deac8c4df64d1dfdc3dbe44b"
+    },
+    {
+      "path": "/Users/stone/Documents/Work/交易体系研究/课程分析/意图模式初步证据.json",
+      "sha256": "e120f4dae1b06078749f0cfa91f7de22a50f32e015e97f22ae827d871640c1a8"
+    },
+    {
+      "path": "/Users/stone/Documents/Work/交易体系研究/课程分析/第16课两模式经验与股票特殊情形阶段证据.json",
+      "sha256": "8c7b1962a1d9a689c7b71f3707930a389b4aed24d558f4826980ca6da0b5ba02"
+    },
+    {
+      "path": "/Users/stone/Documents/Work/交易体系研究/课程分析/第17课成交量分布完整转写阶段证据.json",
+      "sha256": "ec46379048b4cfc84e95ec63541834bd3c7ab497c4f8d1307eb80ccc6ea61f40"
+    },
+    {
+      "path": "/Users/stone/Documents/Work/交易体系研究/研究成果/意图模式分型与来源边界研究草案.json",
+      "sha256": "5ca65068322b2baf9430a6a62edf71a1cd70cd4316bbb917b65e9a46bc36f194"
+    },
+    {
+      "path": "/Users/stone/Documents/Work/交易体系研究/研究成果/用户交易系统意图模式补充稿-20261006.txt",
+      "sha256": "ab416da888f224cb255bf6f149fc48cf01925352be5903b3316aa2d78530de4c"
+    },
+    {
+      "path": "/Users/stone/Documents/Work/交易体系研究/课程分析/第14课两条关键位置路径原幻灯片核查.json",
+      "sha256": "5976b114a550c95645e3e3ed12d00a2f92e5559782a408c57e3e01869f68038b"
+    },
+    {
+      "path": "/Users/stone/Documents/Work/交易体系研究/课程分析/第14课回踩与POC依托类型原幻灯片核查.json",
+      "sha256": "0716242e787f1fef3dc27cb8775dc5179d3cfdb771358968473a2233e612bb5c"
+    }
+  ]
+}

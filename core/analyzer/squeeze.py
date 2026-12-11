@@ -6,21 +6,21 @@ TY 统一区间检测
 2. 从结构末端（排除DN后）向前连续计数小K线
 3. 小K线定义：实体(|Close-Open|) < ATR × 0.55（看实体大小，不含影线）
 4. 零振幅K线(High==Low)：尾部跳过，序列中视为中断（数据异常）
-5. 实体 ≥ ATR × 0.55 → 序列中断
-6. ≤2根 → 待定（图表仍标注）；3根 → C；≥4根 → B/A/S（由斜率+压缩程度决定）
+5. 启动前后均沿用实体候选计数；ATR倍数只是工程代理，不是老师真值
+6. ≤2根先待定；经实际DN确认已启动后为标准根数不足C；未知数据不转C
 7. 影线不影响TY序列计数，仅作为达到B级后的减分项（通过avg_range_ratio体现）
 """
 import numpy as np
 import pandas as pd
 
-from core.types import AnalyzerConfig, SqueezeResult, GradeScore, StructureResult
+from core.types import AnalyzerConfig, SqueezeResult, GradeScore, StructureResult, MomentumResult
 from core.utils.helpers import calc_atr, linear_regression_slope, normalize_slope
 
 
 def analyze_squeeze(df: pd.DataFrame,
                     structure: StructureResult,
                     config: AnalyzerConfig = None,
-                    platform=None) -> SqueezeResult:
+                    platform=None, *, direction='bullish') -> SqueezeResult:
     if config is None:
         config = AnalyzerConfig()
 
@@ -70,7 +70,7 @@ def analyze_squeeze(df: pd.DataFrame,
     n = len(ranges)
 
     dn_skip = _count_dn_bars_at_tail(struct_df, platform,
-                                      min_range=small_threshold)
+                                      min_range=small_threshold, direction=direction)
     effective_tail = n - 1 - dn_skip
 
     if effective_tail < 2:
@@ -82,17 +82,26 @@ def analyze_squeeze(df: pd.DataFrame,
         result.reasoning.append(f"排除末端{dn_skip}根DN K线")
 
     # ─── 3. 从调整后的末端向前连续计数 ───
-    # TY严格模式以实体(body)为准，影线不影响序列判定
-    # relaxed模式（DN已触发）仍用range，因为DN前区域需要视觉整体评估
-    # 跳空检测：确保TY序列价格连续
-    relaxed = dn_skip > 0
+    result.launch_candidate_bars_excluded = dn_skip
+    result.sequence_evaluation_end_idx = start + effective_tail
+    # Four observable pre-launch bars are needed to distinguish a measured
+    # short sequence from insufficient/flat data. Zero-range bars remain an
+    # unresolved data observation, not proof of a failed teacher condition.
+    observed = ranges[effective_tail - 3:effective_tail + 1]
+    result.sequence_observation_status = (
+        'observed' if effective_tail >= 3 and np.all(observed > 0) else 'data_gap'
+    )
+    result.formation_status = 'not_yet_formed'
+    # A later breakout must not change how the same candidate candles are
+    # measured. Keep the existing body/gap proxy; full ranges still determine
+    # quality below. The legacy relaxed helper remains for historical replay.
     seq_result = _count_from_tail(bodies, ranges, opens, closes,
                                   small_threshold, large_threshold,
-                                  effective_tail, relaxed=relaxed)
+                                  effective_tail, relaxed=False)
 
     if seq_result is None:
         result.pending = True
-        result.reasoning.append("末端无小K线，TY=待定")
+        result.reasoning.append("末端未识别连续小实体候选，候选0根；启动状态另核")
         return result
 
     count, seq_start_local, seq_end_local, slightly_large_count = seq_result
@@ -102,10 +111,16 @@ def analyze_squeeze(df: pd.DataFrame,
     result.squeeze_start_idx = start + seq_start_local
     result.squeeze_end_idx = start + seq_end_local
     result.interruptions = slightly_large_count
+    tail_gap = effective_tail - seq_end_local
+    if tail_gap == 1 and ranges[effective_tail] > 0:
+        result.reasoning.append(
+            "末端一根实体已不属于小K候选，按同一小实体阈值跳过，"
+            "向前保留连续候选；间隙不计入TY，候选不等于经验入口许可"
+        )
 
     if count <= 2:
         result.pending = True
-        result.reasoning.append(f"仅{count}根连续小K线，不足3根，TY=待定")
+        result.reasoning.append(f"仅{count}根连续小实体候选，未达标准4根；启动状态另核")
         # 仍计算avg_range供图表标注使用
         squeeze_ranges = ranges[seq_start_local: seq_end_local + 1]
         result.avg_range = round(float(squeeze_ranges.mean()), 4)
@@ -113,6 +128,7 @@ def analyze_squeeze(df: pd.DataFrame,
 
     # ─── 有效TY（≥3根），不再是pending ───
     result.pending = False
+    result.formation_status = 'insufficient_sequence' if count == 3 else 'formed'
 
     # ─── 4. squeeze区统计 ───
     squeeze_df = df.iloc[result.squeeze_start_idx: result.squeeze_end_idx + 1]
@@ -169,8 +185,37 @@ def analyze_squeeze(df: pd.DataFrame,
     return result
 
 
+def qualify_squeeze_after_launch(result: SqueezeResult, momentum: MomentumResult):
+    """An observed short pre-launch sequence is not a future-waiting state.
+
+    This standard-engine check uses actual momentum chronology, not the
+    provisional platform-crossing skip in analyze_squeeze. Cascaded unknowns,
+    zero-range data, stale triggers and unsupported directions remain unknown.
+    It neither approves an experience exception nor changes the candle count.
+    """
+    if (not result or not result.pending
+            or result.sequence_observation_status != 'observed'
+            or result.sequence_evaluation_end_idx < 0
+            or result.squeeze_length > 2
+            or not momentum or momentum.pending or not momentum.broke_platform
+            or momentum.direction not in ('bullish','bearish') or momentum.merged_count < 1
+            or momentum.trigger_idx - momentum.merged_count + 1 <= result.sequence_evaluation_end_idx):
+        return
+    result.pending = False
+    result.passed = False
+    result.score = GradeScore.C
+    result.formation_status = 'insufficient_before_launch'
+    if result.squeeze_length > 0:
+        result.gap_to_trigger = momentum.trigger_idx - result.squeeze_end_idx
+    result.reasoning.append(
+        f"已出现所评{'向上' if momentum.direction == 'bullish' else '向下'}启动(idx={momentum.trigger_idx})，此前仅"
+        f"{result.squeeze_length}根连续小实体候选，标准TY根数不足 → C；"
+        "这是本次入口不满足，不表示等待中的未来TY；经验分支另核"
+    )
+
+
 def _count_dn_bars_at_tail(struct_df: pd.DataFrame, platform,
-                           min_range: float = 0) -> int:
+                           min_range: float = 0, *, direction='bullish') -> int:
     """
     检测结构末端的DN触发K线数量。
 
@@ -181,7 +226,10 @@ def _count_dn_bars_at_tail(struct_df: pd.DataFrame, platform,
         return 0
 
     pt_zone_high = platform.resistance_zone_high
-    if pt_zone_high <= 0:
+    pt_zone_low = platform.support_zone_low
+    if direction == 'bullish' and pt_zone_high <= 0:
+        return 0
+    if direction == 'bearish' and pt_zone_low <= 0:
         return 0
 
     n = len(struct_df)
@@ -190,7 +238,10 @@ def _count_dn_bars_at_tail(struct_df: pd.DataFrame, platform,
         row = struct_df.iloc[i]
         close = float(row['Close'])
         bar_range = float(row['High'] - row['Low'])
-        if close > pt_zone_high and bar_range >= min_range:
+        upward = pt_zone_high > 0 and close > pt_zone_high
+        downward = pt_zone_low > 0 and close < pt_zone_low
+        crossed = (upward if direction == 'bullish' else downward if direction == 'bearish' else (upward or downward))
+        if crossed and bar_range >= min_range:
             count = (n - 1) - i + 1
         else:
             break
@@ -247,10 +298,13 @@ def _count_from_tail(bodies: np.ndarray,
             return None
         return _count_relaxed(ranges, small_threshold, large_threshold, tail_idx)
     else:
-        # strict模式：用body判断，跳过1根实体大的K线
-        if bodies[tail_idx] < large_threshold:
+        # Counting below rejects every body >= small_threshold. Use that
+        # same boundary here: a body between the small and large thresholds
+        # is a possible one-bar gap, not an uncountable sequence endpoint.
+        # Do not bridge two non-small bodies or change the candle metric.
+        if bodies[tail_idx] < small_threshold:
             pass
-        elif tail_idx >= 1 and bodies[tail_idx - 1] < large_threshold:
+        elif tail_idx >= 1 and bodies[tail_idx - 1] < small_threshold:
             tail_idx = tail_idx - 1
         else:
             return None

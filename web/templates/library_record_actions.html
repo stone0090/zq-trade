@@ -1,0 +1,19 @@
+<script>
+async function changeInstrumentState(id, state) {
+  return api('/api/scanner/instruments/state', {method:'PUT',body:JSON.stringify({stock_ids:[id],state})});
+}
+
+async function removeLibraryRecord(id, symbol, isGT, onRemoved) {
+  const message = isGT
+    ? '确定移除 GT 样本 '+symbol+'？该样本及其人工标注将删除，原始周会资料保留。'
+    : '确定从品种库移除 '+symbol+'？将停止此品种扫描，保留分析记录和已保存的 GT；可在“已移除”中恢复。';
+  if (!confirm(message)) return false;
+  try {
+    if (isGT) await api('/api/stocks/'+encodeURIComponent(id), {method:'DELETE'});
+    else await changeInstrumentState(id,'archived');
+    showToast(symbol+' 已移除');
+    await onRemoved();
+    return true;
+  } catch(error) {showToast(error.message,'error');return false;}
+}
+</script>

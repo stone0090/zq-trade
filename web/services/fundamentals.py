@@ -26,6 +26,10 @@ def fetch_fundamentals(symbol: str, market: str) -> Optional[dict]:
         ticker = yf.Ticker(yahoo_sym)
         info = ticker.info or {}
 
+        quote_price = info.get('currentPrice') or info.get('regularMarketPrice')
+        annual_dividend = info.get('dividendRate')
+        dividend_yield = (annual_dividend / quote_price if annual_dividend is not None and quote_price and quote_price > 0
+                          else info.get('trailingAnnualDividendYield'))
         fundamentals = {
             "name": info.get('longName') or info.get('shortName', ''),
             "sector": info.get('sector', ''),
@@ -36,7 +40,8 @@ def fetch_fundamentals(symbol: str, market: str) -> Optional[dict]:
             "roe": info.get('returnOnEquity'),
             "revenue": info.get('totalRevenue'),
             "profit_margin": info.get('profitMargins'),
-            "dividend_yield": info.get('dividendYield'),
+            "dividend_yield": dividend_yield,
+            "currency": info.get('currency', ''),
             "beta": info.get('beta'),
             "52w_high": info.get('fiftyTwoWeekHigh'),
             "52w_low": info.get('fiftyTwoWeekLow'),

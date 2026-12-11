@@ -7,6 +7,10 @@ from zoneinfo import ZoneInfo
 
 logger = logging.getLogger(__name__)
 
+def visual_review():
+    from web.services.visual_jobs import sweep
+    return sweep()
+
 _SHANGHAI_TZ = ZoneInfo('Asia/Shanghai')
 _EASTERN_TZ = ZoneInfo('US/Eastern')
 
@@ -65,12 +69,12 @@ def focus_monitor():
     logger.info("[任务] 重点列表监控 - 执行中...")
     start = time.time()
     try:
-        from web.services.monitor import run_focus_monitor, refresh_stock_data
+        from web.services.monitor import run_focus_monitor, refresh_stock_data, check_holding_positions
         from web.services.state_machine import get_stocks_by_watch_status
-        stocks = get_stocks_by_watch_status('focused')
+        stocks = get_stocks_by_watch_status('focused') + get_stocks_by_watch_status('holding')
         refreshed = refresh_stock_data(stocks)
         logger.info(f"[任务] 数据刷新 {refreshed}/{len(stocks)} 只")
-        result = run_focus_monitor()
+        result = run_focus_monitor() + "; " + check_holding_positions()
         elapsed = int((time.time() - start) * 1000)
         summary = f"数据刷新 {refreshed} 只; {result}"
         logger.info(f"[任务] 重点列表监控完成 ({elapsed}ms)")
@@ -167,3 +171,13 @@ def daily_report():
     except Exception as e:
         logger.error(f"[任务] 日报推送失败: {e}\n{traceback.format_exc()}")
         raise
+
+
+def scan_sweep():
+    from web.services.two_layer_scan import sweep
+    return str(sweep())
+
+
+def alert_delivery():
+    from web.services.alert_delivery import deliver_due
+    return f'发送成功 {deliver_due()} 条'

@@ -1,0 +1,51 @@
+{% extends "base.html" %}
+{% block title %}视频获取 - ZQ-Trade{% endblock %}
+{% block content %}
+<div class="toolbar mb-4"><h1 class="text-2xl font-bold">视频获取</h1><a class="btn btn-ghost" href="/video-research">离线视频研究</a></div>
+<p class="text-gray-500 mb-4">先取得视频，再离线分析。下载器队列不等于全部录屏库。链接入队、播放器请求已观察、文件保存、全轨解码分开显示；本站不自动启动或重试批量下载。</p>
+<div class="bg-white border rounded-lg p-4 mb-4"><p id="directories"></p><p id="component" class="mt-2"></p><form id="directory-form" class="toolbar mt-3"><label>新任务的Web受管副本目录 <input id="managed-root" type="text" required style="width:420px;max-width:100%"></label><button class="btn btn-ghost">保存副本目录</button></form><p class="text-gray-500 mt-2">已有任务保留原目录。下载器目录由本地组件配置，此处只设置Web受管副本位置。</p></div>
+<form id="source-form" class="bg-white border rounded-lg p-4 mb-4">
+<div class="toolbar"><label>来源类型 <select id="kind"><option value="weekly_video">周会</option><option value="daily_video">每日扫描</option><option value="course_video">课程</option></select></label><label>日期 <input id="date" type="date"></label></div>
+<label class="block mt-3">页面链接或本地文件绝对路径 <input id="source" type="text" class="w-full mt-2" required></label>
+<div class="toolbar mt-3"><button class="btn btn-primary" type="submit">链接入队</button><button class="btn btn-ghost" id="local" type="button">导入本地文件</button></div>
+</form>
+<div class="toolbar mb-3"><h2 class="text-lg font-semibold">下载器来源队列</h2><label>类型筛选 <select id="filter"><option value="">全部</option><option value="weekly_video">周会</option><option value="daily_video">每日扫描</option></select></label><button id="refresh" class="btn btn-ghost">刷新状态</button><button id="mirror" class="btn btn-primary">接入所选来源</button><span id="selection"></span></div>
+<p class="text-gray-500 mb-3">接入只把现有来源记录复制到Web，受阻状态保留。真正采集复用本地下载器与已授权播放器；目标下载目录和Web受管目录分别显示。</p>
+<p id="summary" class="mb-3"></p><div id="catalog"></div>
+<div class="toolbar my-3"><button id="prev" class="btn btn-ghost">上一页</button><span id="page"></span><button id="next" class="btn btn-ghost">下一页</button></div>
+<form id="recording-form" class="bg-white border rounded-lg p-4 my-3"><h2 class="text-lg font-semibold">封存录屏与原来源关联</h2><p>只关联已索引的封存文件，不复制录制中的OBS文件。主片、补片和播放倍速分别记录；原始时间映射待核，不推断record0=source0。</p><label>录屏来源映射清单绝对路径 <input id="recording-manifest" type="text" class="w-full" required></label><button class="btn btn-ghost mt-2">关联封存录屏</button></form><div id="recording-links"></div><h2 class="text-lg font-semibold my-3">已接入Web的文件</h2><div id="web-items"></div>
+<p class="text-gray-500 mt-3">可回读表示受管文件指纹和独立全轨解码通过，不证明原始课程完整、音画语义同步或GT合格。文件只索引或仅保存时，不开放已校验回读。</p>
+<p id="message" role="status" class="mt-4"></p>
+{% endblock %}
+{% block scripts %}
+<script>
+let acquisitionData=null,pageIndex=0;const chosen=new Set();const $=id=>document.getElementById(id);
+const labels={pending_capture:'等待播放器采集',blocked:'保存受阻',failed:'保存失败',downloading:'保存中',queued:'组件排队',downloaded:'组件报告已保存并校验',downloaded_unverified:'已保存，完整性未通过',awaiting_capture:'等待播放器采集',capture_blocked:'保存受阻',file_saved:'已保存，待Web独立校验',indexed:'已索引',queued_import:'等待导入',queued_validation:'等待独立校验',validation_failed:'校验失败',component_offline:'组件离线'};
+function el(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e}
+async function call(path,body,method='POST'){const r=await fetch('/api/video-acquisition'+path,body===undefined?{}:{method,headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});const d=await r.json();if(!r.ok)throw Error(d.detail||'操作失败');return d}
+async function busy(fn){try{$('message').textContent='处理中…';await fn();$('message').textContent='操作已保存，未启动批量下载或模型分析。'}catch(e){$('message').textContent=e.message}}
+function render(){
+ const d=acquisitionData;if(document.activeElement!==$('managed-root'))$('managed-root').value=d.managed_root;$('directories').textContent='下载器保存目录：'+d.download_root+' · Web受管副本目录：'+d.managed_root;
+ $('component').textContent=(d.component_online?'下载组件在线':'下载组件离线')+(d.error?' · '+d.error:'');
+ const counters={};for(const r of d.items)counters[r.status]=(counters[r.status]||0)+1;
+ $('summary').textContent='共 '+d.items.length+' 条来源 · '+Object.entries(counters).map(([k,v])=>(labels[k]||k)+' '+v).join(' · ');
+ const rows=d.items.filter(r=>!$('filter').value||r.source_kind===$('filter').value);const pages=Math.max(1,Math.ceil(rows.length/50));pageIndex=Math.min(pageIndex,pages-1);
+ $('catalog').replaceChildren();for(const r of rows.slice(pageIndex*50,pageIndex*50+50)){
+  const card=el('article');card.className='bg-white border rounded-lg p-3 mb-2';card.style.overflowWrap='anywhere';const cb=el('input');cb.type='checkbox';cb.checked=chosen.has(r.source_id);cb.setAttribute('aria-label','选择 '+r.source_id);cb.onchange=()=>{if(cb.checked)chosen.add(r.source_id);else chosen.delete(r.source_id);$('selection').textContent='已选 '+chosen.size+' 条';};
+  const a=el('a',(r.date||'日期未登记')+' · '+r.source_id);a.href=r.page_url;a.target='_blank';a.rel='noreferrer';card.append(cb,el('span',' '),a,el('p',(labels[r.status]||r.status)+' · '+r.reason),el('p','下载目录：'+r.download_directory));
+  if(r.source_time_raw)card.append(el('p','原始来源时间：'+r.source_time_raw+' · 时区 '+(r.source_time_zone==='unknown'?'未知':r.source_time_zone)+'（不是决策截止时间）'));if(r.source_date_issue)card.append(el('p',r.source_date_issue));if(Object.keys(r.response_diagnostics||{}).length)card.append(el('p','响应诊断：'+JSON.stringify(r.response_diagnostics)));$('catalog').append(card);
+ }
+ $('selection').textContent='已选 '+chosen.size+' 条';$('page').textContent=(pageIndex+1)+' / '+pages;$('prev').disabled=pageIndex===0;$('next').disabled=pageIndex>=pages-1;
+ $('recording-links').replaceChildren();const seenLinks=new Set();for(const link of d.recording_links||[]){const key=link.source_id+':'+link.source_kind;if(seenLinks.has(key))continue;seenLinks.add(key);const card=el('article');card.className='bg-white border rounded-lg p-3 mb-2';card.style.overflowWrap='anywhere';card.append(el('p','授权OBS录屏 · '+link.source_id+' · '+link.fragments.length+'份封存片段'),el('p',link.note),el('p','原视频覆盖：未知 · 完整来源验收：未通过'));for(const fragment of link.fragments)card.append(el('p',fragment.web_video_id+' · SHA '+fragment.file_sha256+' · 声明倍速 '+(fragment.declared_playback_speed??'未知')+'（待核） · 时间映射 '+(fragment.mapping_state==='unknown'?'未知':'人工声明，未核')));$('recording-links').append(card)}if((d.recording_links||[]).length){const audit=el('details');audit.append(el('summary','查看来源关联追加历史'),el('pre',JSON.stringify(d.recording_links,null,2)));$('recording-links').append(audit)}
+ $('web-items').replaceChildren();for(const r of d.web_items){const card=el('article');card.className='bg-white border rounded-lg p-3 mb-2';card.style.overflowWrap='anywhere';card.append(el('p',(r.source_url||r.local_source)+' · '+(labels[r.stage]||r.stage)),el('p',r.error||'没有记录处理错误'),el('p','受管副本目标：'+r.root+'/'+r.id));
+  const actions=el('div');actions.className='toolbar mt-2';card.append(actions);const button=(name,tail)=>{const b=el('button',name);b.className='btn btn-ghost';b.onclick=()=>busy(async()=>{await call('/'+r.id+tail,{});await refresh()});actions.append(b)};
+  if(r.chartplayers){button('刷新此来源','/sync');if(r.chartplayers.file_saved&&!r.chartplayers.full_decode&&!['queued_validation','validating','claimed'].includes(r.stage))button('独立校验保存文件','/verify')}
+  else if(r.local_source&&['indexed','analyzed'].includes(r.stage)&&!r.local_full_decode_reported)button('全轨校验本地文件','/verify-local');
+  if(r.chartplayers?.full_decode||r.local_full_decode_reported){const a=el('a','回读已校验文件');a.href='/api/video-acquisition/'+r.id+'/file';a.target='_blank';a.className='btn btn-ghost';actions.append(a)}$('web-items').append(card)
+ }
+}
+async function refresh(){acquisitionData=await call('');render()}
+async function submit(local){const source=$('source').value.trim();if(!source)throw Error('请输入来源');await call(local?'/local':'/link',{source,source_kind:$('kind').value,...(!local&&$('date').value?{source_date:$('date').value}:{})});$('source').value='';await refresh()}
+$('directory-form').onsubmit=e=>{e.preventDefault();busy(async()=>{await call('/settings',{root:$('managed-root').value.trim()},'PUT');await refresh()})};$('recording-form').onsubmit=e=>{e.preventDefault();busy(async()=>{await call('/associate-recording',{path:$('recording-manifest').value.trim()});await refresh()})};$('source-form').onsubmit=e=>{e.preventDefault();busy(()=>submit(false))};$('local').onclick=()=>busy(()=>submit(true));$('refresh').onclick=()=>busy(refresh);$('filter').onchange=()=>{pageIndex=0;render()};$('prev').onclick=()=>{pageIndex--;render()};$('next').onclick=()=>{pageIndex++;render()};$('mirror').onclick=()=>busy(async()=>{if(!chosen.size)throw Error('请先选择来源');if(chosen.size>50)throw Error('每次最多接入50条来源');await call('/mirror',{source_ids:[...chosen]});chosen.clear();await refresh()});busy(refresh);
+</script>
+{% endblock %}

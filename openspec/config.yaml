@@ -1,0 +1,7 @@
+schema: spec-driven
+
+context: |
+  ZQ-Trade 使用 Python、FastAPI、Jinja 和 SQLite。
+  研发流程见 openspec/WORKFLOW.md，待处理问题见 openspec/BACKLOG.md。
+  文档及界面用中文，OpenSpec 结构标题与 SHALL/MUST 保持英文。
+  GT 显示与判级使用各自可复算的冻结证据。改动按实际入口验收。

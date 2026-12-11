@@ -1,0 +1,3 @@
+Actual unauthenticated Yahoo v8 0700.HK chart responses captured 2026-10-06 Asia/Shanghai, range=5d, includePrePost=false, interval=1h/1m. Raw originals and 5m response: logs/plan-research/p05/. Tests replay real captures offline; their artificial evaluation clocks are boundary scenarios, not actual open-market runs. Source minute/hour volume discrepancies are retained.
+hour.json: bad873e1be7ef83a7b2da26699c0967777d3b909a17bee163c90a7412a8d6ed3
+minute.json: 4c799fb1ae5f36d2893bb4d933373ee5673f8c8417b729b69304ae39c9de6915

@@ -1,0 +1,167 @@
+{% extends "stock_detail.html" %}
+{% from 'gt_chart_view.html' import chart_view %}
+{% set dimensions = ['dl', 'pt', 'lk', 'sf', 'ty', 'dn'] %}
+{% set latest = label_history|first if label_history else none %}
+
+{% block detail_back %}
+<a id="back-link" href="/annotations" class="text-gray-400 hover:text-gray-600">&larr; 返回列表</a>
+{% endblock %}
+
+{% block detail_identity_meta %}
+<span class="tag tag-none">测试集</span>
+{% endblock %}
+
+{% block detail_actions %}
+<button type="button" class="btn btn-ghost btn-sm" onclick="navigateTest(-1)">← 上一只</button>
+<button type="button" class="btn btn-ghost btn-sm" onclick="navigateTest(1)">下一只 →</button>
+<details class="detail-more"><summary class="btn btn-ghost btn-sm">更多</summary>
+  <div class="detail-menu"><div class="detail-menu-info">
+    <div><span class="detail-menu-label">行情时间</span><span id="stock-kline-time" class="detail-menu-value">{{ card.cutoff }}</span></div>
+  </div></div>
+</details>
+{% endblock %}
+
+{% block detail_dialogs %}{% endblock %}
+{% block detail_auxiliary %}{% endblock %}
+
+{% block detail_chart %}
+{% set bare = '/annotations/test-set/' ~ batch ~ '/' ~ card.id ~ '/chart' %}
+{% set revision = '&rev=' ~ chart_revision %}
+{{ chart_view(bare ~ '?view=plain' ~ revision, bare ~ '?view=rating' ~ revision) if reasons else chart_view(bare ~ '?view=display' ~ revision) }}
+{% endblock %}
+
+{% block detail_system_rows %}
+{% for dim in dimensions %}
+<div class="algo-row">
+  <span class="dim-label">{{ dim|upper }}</span>
+  <span class="dim-grade" data-sealed-grade="{{ prediction.grades[dim] if prediction else '' }}"></span>
+  {% set facts = basis.lines.get(dim) if basis and basis.lines and prediction and prediction.grades[dim] != '不适用' else none %}
+  {% set summary = reasons.get(dim, [])|join(' ') if reasons else '' %}
+  <span class="algo-detail">{% if facts %}{% if dim == 'dl' %}{{ summary }} {% endif %}{{ facts }}{% else %}{{ summary }}{% endif %}</span>
+</div>
+{% endfor %}
+{% endblock %}
+
+{% block detail_system_footer %}
+{% if prediction %}
+  <div id="algo-conclusion" class="text-sm text-gray-500">K{{ prediction.bar + 1 }} · {{ entry_time ~ ' · ' if entry_time else '' }}{{ '做多' if prediction.direction == 'long' else '做空' }} · {{ prediction.group }}</div>
+{% else %}
+  <p class="text-sm text-gray-500">暂无系统评级</p>
+{% endif %}
+{% endblock %}
+
+{% block detail_label_actions %}
+<div class="flex items-center gap-2">
+  {% if latest %}<span class="text-xs text-gray-500">修订 {{ latest.revision }}</span>{% endif %}
+  {{ super() }}
+</div>
+{% endblock %}
+
+{% block detail_label_history %}
+<div class="mt-3 text-sm text-gray-600">
+  <p id="test-label-feedback" role="status" class="text-sm"></p>
+  {% if label_history %}
+  <details class="mt-2"><summary class="cursor-pointer text-blue-600">修订历史（{{ label_history|length }}）</summary>
+    {% for record in label_history %}
+      <details class="mt-2"><summary>修订 {{ record.revision }} · <time datetime="{{ record.saved_at }}">{{ record.saved_at }}</time></summary>
+      {% for dim in dimensions %}
+      <p class="ml-2">{{ dim|upper }} {{ record.label.get(dim ~ '_grade') or '—' }} · {{ record.label.get(dim ~ '_note') or '—' }}</p>
+      {% endfor %}
+      <p class="ml-2">判断 {{ record.label.verdict or '—' }} · {{ record.label.reason or '—' }}</p>
+      <p class="ml-2">备注 {{ record.label.group_note or '—' }}</p>
+      </details>
+    {% endfor %}
+  </details>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block detail_after %}{% endblock %}
+{% block scripts %}
+{% include 'gt_library_navigation.html' %}
+<script src="/static/gt-chart-view.js?v=3"></script>
+<script>
+  document.getElementById('market-tag').innerHTML = marketTag({{ card.market|tojson }});
+  for (const el of document.querySelectorAll('[data-sealed-grade]')) el.innerHTML = gradeTag(el.dataset.sealedGrade);
+  for (const el of document.querySelectorAll('#label-form time[datetime]')) el.textContent = new Date(el.dateTime).toLocaleString();
+  const form = document.getElementById('label-form');
+  const sealedDimensions = {{ dimensions|tojson }};
+  const savedLabel = {{ (latest.label if latest else reference_label)|tojson }};
+  const systemLabel = {{ (prediction.grades if prediction else {})|tojson }};
+  const displayedSystemEntry = {{ system_entry|default(none)|tojson }};
+  renderChartGrades('system', Object.fromEntries(sealedDimensions.map(dim => [dim + '_grade', systemLabel[dim]])));
+  renderChartGrades('label', savedLabel);
+
+  function setSavedGrade(field, value) {
+    if (!field) return;
+    const text = value || '';
+    if (field.tagName === 'SELECT' && !Array.from(field.options).some(option => option.value === text)) {
+      field.add(new Option(text, text));
+    }
+    field.value = text;
+  }
+
+  function updateDiffHighlights() {
+    for (const dim of sealedDimensions) {
+      const userGrade = form.elements[dim + '_grade'].value;
+      const systemGrade = systemLabel[dim];
+      const ref = form.querySelector('.algo-ref[data-dim="' + dim + '"]');
+      const same = systemGrade && userGrade === systemGrade;
+      ref.textContent = same ? '=' : systemGrade ? '(' + systemGrade + ')' : '';
+      ref.className = 'algo-ref' + (same ? ' same' : userGrade && systemGrade ? ' diff' : '');
+    }
+  }
+
+  for (const [name, value] of Object.entries(savedLabel)) setSavedGrade(form.elements[name], value);
+  updateDiffHighlights();
+
+  function copyFromAlgo() {
+    for (const [dim, grade] of Object.entries(systemLabel)) if (grade) setSavedGrade(form.elements[dim + '_grade'], grade);
+    updateDiffHighlights();
+  }
+
+  async function saveLabel(event) {
+    event.preventDefault();
+    const button = document.getElementById('btn-save');
+    const feedback = document.getElementById('test-label-feedback');
+    if (button.disabled) return;
+    const payload = {...Object.fromEntries(new FormData(form)), revision: {{ latest.revision if latest else 0 }}};
+    await withBusy(button, async () => {
+      try {
+        const endpoint = {{ ('/annotations/test-set/' ~ batch ~ '/' ~ card.id ~ '/label')|tojson }};
+        await api(endpoint, {method:'POST', body:JSON.stringify(payload)});
+        feedback.textContent = '修订已保存';
+        location.reload();
+      } catch (error) {
+        feedback.textContent = error.message;
+      }
+    }, '保存中…');
+  }
+
+  let gtRows = [];
+  async function loadStockList() {
+    try { gtRows = await loadGTRows(); } catch {}
+  }
+  function navigateTest(offset) {
+    const cutoff = {{ card.cutoff|tojson }}.replace('T',' ').slice(0,19);
+    const target = gtAdjacent(gtRows, {{ card.id|tojson }}, cutoff, offset);
+    if (target) location.href = gtLibraryDetail(target);
+  }
+  function formatTime(value) {
+    return new Date(value).toLocaleString();
+  }
+  document.addEventListener('keydown', event => {
+    if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+      event.preventDefault();
+      (event.target.closest('#human-review-form') || form).requestSubmit();
+    }
+    if (event.target.closest('input, textarea, select, [contenteditable]')) return;
+    if (event.key === 'ArrowLeft') navigateTest(-1);
+    if (event.key === 'ArrowRight') navigateTest(1);
+  });
+</script>
+{% include 'gt_annotation_review_scripts.html' %}
+<script>
+  Promise.all([loadStockList(), loadAnnotationReview()]).catch(error => showToast(error.message, 'error'));
+</script>
+{% endblock %}

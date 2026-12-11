@@ -2,7 +2,8 @@
 {% block title %}ZQ-Trade 定时任务{% endblock %}
 
 {% block content %}
-<h1 class="text-2xl font-bold text-gray-800 mb-6">定时任务管理</h1>
+<h1 class="text-2xl font-bold text-gray-800 mb-6">高级调度</h1>
+<p class="page-help">高级调度工具：管理后台到期检查和提醒投递任务。品种扫描间隔请在配置中心修改。</p>
 
 <!-- 任务列表 -->
 <div class="bg-white rounded-lg shadow-sm mb-6">
@@ -46,7 +47,7 @@
   <div id="logs-empty" class="hidden text-center py-8 text-gray-400">暂无执行日志</div>
   <!-- 分页控件 -->
   <div id="pagination-bar" class="hidden flex items-center justify-between px-4 py-3 border-t">
-    <div class="flex items-center gap-2 text-sm text-gray-500">
+    <div class="flex flex-wrap items-center gap-2 text-sm text-gray-500">
       <span>每页</span>
       <select id="log-page-size" onchange="changeLogPageSize(this.value)" class="text-sm border rounded px-1 py-0.5">
         <option value="10">10</option>
@@ -56,7 +57,7 @@
       </select>
       <span>条</span>
     </div>
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
       <button class="btn btn-ghost btn-sm" id="prev-page-btn" onclick="changePage(-1)">上一页</button>
       <span class="text-sm text-gray-600" id="page-indicator">1/1</span>
       <button class="btn btn-ghost btn-sm" id="next-page-btn" onclick="changePage(1)">下一页</button>
@@ -114,7 +115,7 @@
         </div>
       </div>
     </div>
-    <div class="flex gap-3 justify-end">
+    <div class="flex flex-wrap items-center gap-3 justify-end">
       <button class="btn btn-ghost" onclick="closeTriggerModal()">取消</button>
       <button class="btn btn-primary" onclick="saveTrigger()">保存</button>
     </div>
@@ -133,7 +134,7 @@
       <label class="block text-sm font-medium text-gray-700 mb-1">任务描述</label>
       <textarea id="config-desc" class="w-full" rows="5" placeholder="任务执行逻辑说明"></textarea>
     </div>
-    <div class="flex gap-3 justify-end">
+    <div class="flex flex-wrap items-center gap-3 justify-end">
       <button class="btn btn-ghost" onclick="closeConfigModal()">取消</button>
       <button class="btn btn-primary" onclick="saveConfig()">保存</button>
     </div>
@@ -269,11 +270,11 @@ async function loadJobs() {
     tbody.innerHTML = jobs.map(function(j, idx) {
       var desc = (j.description || '');
       var infoIcon = desc
-        ? ' <span class="info-tip" tabindex="0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="inline w-4 h-4 text-gray-400 hover:text-blue-500 cursor-help align-text-bottom"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a.75.75 0 000 1.5h.253a.25.25 0 01.244.304l-.459 2.066A1.75 1.75 0 0010.747 15H11a.75.75 0 000-1.5h-.253a.25.25 0 01-.244-.304l.459-2.066A1.75 1.75 0 009.253 9H9z" clip-rule="evenodd" /></svg><span class="tip-content">' + desc.replace(/\n/g, '<br>') + '</span></span>'
+        ? ' <span class="info-tip" tabindex="0"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20" fill="currentColor" class="inline w-4 h-4 text-gray-400 hover:text-blue-500 cursor-help align-text-bottom"><path fill-rule="evenodd" d="M18 10a8 8 0 11-16 0 8 8 0 0116 0zm-7-4a1 1 0 11-2 0 1 1 0 012 0zM9 9a.75.75 0 000 1.5h.253a.25.25 0 01.244.304l-.459 2.066A1.75 1.75 0 0010.747 15H11a.75.75 0 000-1.5h-.253a.25.25 0 01-.244-.304l.459-2.066A1.75 1.75 0 009.253 9H9z" clip-rule="evenodd" /></svg><span class="tip-content">' + escapeHtml(desc).replace(/\n/g, '<br>') + '</span></span>'
         : '';
       var editBtn = ' <button class="text-gray-400 hover:text-blue-500 text-xs" onclick="openConfigModal(\'' + j.id + '\')" title="编辑名称/描述">&#9998;</button>';
       return '<tr class="border-b hover:bg-gray-50">' +
-        '<td class="px-4 py-3 font-medium">' + j.name + infoIcon + editBtn + '</td>' +
+        '<td class="px-4 py-3 font-medium">' + escapeHtml(j.name) + infoIcon + editBtn + '</td>' +
         '<td class="px-4 py-3 text-gray-500">' +
           formatTrigger(j) +
           ' <button class="text-blue-500 hover:text-blue-700 text-xs ml-2" onclick="openTriggerModal(\'' + j.id + '\')">修改</button>' +
@@ -318,13 +319,13 @@ async function loadLogs(page) {
     pbar.classList.remove('hidden');
 
     tbody.innerHTML = logs.map(function(l) {
-      var detail = (l.result_summary || l.error_message || '').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      var detail = escapeHtml(l.result_summary || l.error_message || '');
       var statusHtml = l.status === 'success'
         ? '<span class="text-green-600">成功</span>'
         : '<span class="text-red-600">失败</span>';
       return '<tr class="border-b hover:bg-gray-50">' +
         '<td class="px-4 py-2 text-gray-500">' + formatTime(l.started_at) + '</td>' +
-        '<td class="px-4 py-2">' + (l.job_name || '') + '</td>' +
+        '<td class="px-4 py-2">' + escapeHtml(l.job_name || '') + '</td>' +
         '<td class="px-4 py-2 text-gray-500">' + (l.duration_ms != null ? (l.duration_ms/1000).toFixed(1)+'s' : '-') + '</td>' +
         '<td class="px-4 py-2">' + statusHtml + '</td>' +
         '<td class="px-4 py-2 text-gray-500 truncate max-w-xs" title="' + detail + '">' + detail + '</td>' +

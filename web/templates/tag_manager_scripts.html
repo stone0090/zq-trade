@@ -1,0 +1,88 @@
+<script>
+function closeTagModal(){document.getElementById('tag-manager').close();}
+var sharedTagChannel=typeof BroadcastChannel==='function'?new BroadcastChannel('zq-shared-tags'):null;
+if(sharedTagChannel)sharedTagChannel.onmessage=e=>window.dispatchEvent(new CustomEvent('tags-changed',{detail:e.data}));
+function announceTagChange(detail){window.dispatchEvent(new CustomEvent('tags-changed',{detail}));if(sharedTagChannel)sharedTagChannel.postMessage(detail);}
+
+async function openTagModal(){document.getElementById('tag-manager').showModal();await refreshManagedTags();}
+async function refreshManagedTags() {
+  const scope = document.getElementById('tag-manager').dataset.scope;
+  const params = new URLSearchParams({scope});
+  if (scope === 'annotations') params.set('include_fixed', 'true');
+
+  try {
+    const tags = await api('/api/tags?' + params);
+    const box = document.getElementById('managed-tag-list');
+    box.replaceChildren();
+    if (!tags.length) {
+      box.textContent = '暂无标签';
+      return;
+    }
+
+    for (const tag of tags) {
+      const row = document.createElement('div');
+      row.className = 'shared-tag-row';
+      row.dataset.tagName = tag.name;
+      const count = document.createElement('span');
+      count.className = 'text-xs text-gray-500';
+      count.textContent = tag.stock_count + ' 项';
+
+      if (tag.locked_reason) {
+        const name = document.createElement('span');
+        name.className = 'flex-1 font-semibold text-sm';
+        name.textContent = tag.name;
+        const reason = document.createElement('span');
+        reason.className = 'text-xs text-gray-500';
+        reason.textContent = '固定标签 · ' + tag.locked_reason;
+        row.append(name, count, reason);
+        box.append(row);
+        continue;
+      }
+
+      const input = document.createElement('input');
+      input.value = tag.name;
+      input.maxLength = 128;
+      input.setAttribute('aria-label', '标签名称：' + tag.name);
+      const save = document.createElement('button');
+      save.className = 'btn btn-ghost btn-sm';
+      save.textContent = '保存';
+      save.onclick = () => withBusy(save, async () => {
+        const name = input.value.trim();
+        if (!name) {
+          showToast('标签名不能为空', 'error');
+          return;
+        }
+        if (name === tag.name) return;
+        try {
+          await api('/api/tags/' + tag.id, {method:'PUT', body:JSON.stringify({name})});
+          await refreshManagedTags();
+          announceTagChange({oldName:tag.name, newName:name});
+          showToast('标签已重命名');
+        } catch (e) {
+          showToast(e.message, 'error');
+        }
+      });
+      const del = document.createElement('button');
+      del.className = 'btn btn-ghost btn-sm';
+      del.style.color = '#ef4444';
+      del.textContent = '删除';
+      del.onclick = () => withBusy(del, async () => {
+        if (!confirm('删除标签“' + tag.name + '”及其关联？品种、标注和来源记录保留。')) return;
+        try {
+          await api('/api/tags/' + tag.id, {method:'DELETE'});
+          await refreshManagedTags();
+          announceTagChange({oldName:tag.name, newName:''});
+          showToast('标签已删除');
+        } catch (e) {
+          showToast(e.message, 'error');
+        }
+      });
+      row.append(input, count, save, del);
+      box.append(row);
+    }
+  } catch (e) {
+    showToast(e.message, 'error');
+  }
+}
+document.getElementById('tag-create-form').addEventListener('submit',async e=>{e.preventDefault();const input=document.getElementById('managed-new-tag');const name=input.value.trim();if(!name){showToast('请输入标签名','error');return;}const button=e.target.querySelector('button');await withBusy(button,async()=>{try{await api('/api/tags',{method:'POST',body:JSON.stringify({name})});input.value='';await refreshManagedTags();announceTagChange({});showToast('标签已创建');}catch(error){showToast(error.message,'error');}});});
+</script>

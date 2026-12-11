@@ -1,4 +1,5 @@
 """定时任务引擎 — APScheduler 封装"""
+import json
 import uuid
 import logging
 from datetime import datetime
@@ -18,42 +19,14 @@ _scheduler: Optional[BackgroundScheduler] = None
 # ─── 任务定义 ───
 
 JOB_DEFINITIONS = {
-    "daily_scan": {
-        "name": "在库品种扫描",
-        "trigger": "cron",
-        "trigger_args": {"day_of_week": "sat", "hour": 8, "minute": 0},
-        "func": "scheduler.jobs:daily_scan",
-        "enabled": True,
-    },
-    "focus_monitor": {
-        "name": "重点关注监控",
-        "trigger": "interval",
-        "trigger_args": {"minutes": 5},
-        "func": "scheduler.jobs:focus_monitor",
-        "enabled": True,
-    },
-    "watch_monitor": {
-        "name": "关注中监控",
-        "trigger": "interval",
-        "trigger_args": {"minutes": 60},
-        "func": "scheduler.jobs:watch_monitor",
-        "enabled": True,
-    },
-    "news_collect": {
-        "name": "新闻异动采集",
-        "trigger": "interval",
-        "trigger_args": {"minutes": 30},
-        "func": "scheduler.jobs:news_collect",
-        "enabled": True,
-    },
-    "daily_report": {
-        "name": "收盘日报推送",
-        "trigger": "cron",
-        "trigger_args": {"hour": 16, "minute": 30},
-        "func": "scheduler.jobs:daily_report",
-        "enabled": True,
-    },
+    "visual_review": {"name":"视觉复核待办","trigger":"interval","trigger_args":{"seconds":15},
+                      "func":"scheduler.jobs:visual_review","enabled":True},
+    "scan_sweep": {"name":"按机会分层扫描","trigger":"interval","trigger_args":{"minutes":1},
+                   "func":"scheduler.jobs:scan_sweep","enabled":True},
+    "alert_delivery": {"name":"发送机会提醒","trigger":"interval","trigger_args":{"seconds":15},
+                       "func":"scheduler.jobs:alert_delivery","enabled":True},
 }
+
 
 
 def _log_job_event(event):
@@ -106,14 +79,21 @@ def start_scheduler():
     _scheduler = BackgroundScheduler(timezone="Asia/Shanghai")
     _scheduler.add_listener(_log_job_event, EVENT_JOB_EXECUTED | EVENT_JOB_ERROR)
 
-    for job_id, job_def in JOB_DEFINITIONS.items():
+    configs = _load_job_configs()
+    for job_id, definition in JOB_DEFINITIONS.items():
+        job_def=dict(definition)
+        saved = configs.get(job_id,{})
+        # Old all-universe cron settings cannot override the tier due checker.
+        if job_id!='scan_sweep' and saved.get("trigger_type") and saved.get("trigger_args"):
+            job_def["trigger"] = saved["trigger_type"]
+            job_def["trigger_args"] = json.loads(saved["trigger_args"])
         if not job_def["enabled"]:
             continue
 
         if job_def["trigger"] == "cron":
-            trigger = CronTrigger(**job_def["trigger_args"])
+            trigger = CronTrigger(timezone="Asia/Shanghai", **job_def["trigger_args"])
         else:
-            trigger = IntervalTrigger(**job_def["trigger_args"])
+            trigger = IntervalTrigger(timezone="Asia/Shanghai", **job_def["trigger_args"])
 
         _scheduler.add_job(
             job_def["func"],
@@ -122,6 +102,8 @@ def start_scheduler():
             name=job_def["name"],
             replace_existing=True,
             misfire_grace_time=60,
+            max_instances=1,
+            coalesce=True,
         )
 
     _scheduler.start()
@@ -150,12 +132,10 @@ def get_scheduler() -> Optional[BackgroundScheduler]:
 # ─── 默认任务描述 ───
 
 _DEFAULT_DESCRIPTIONS = {
-    "daily_scan": "每周六08:00扫描「在库中」(idle)品种池：\n1. 先增量获取每只股票最新价格和K线数据\n2. 获取六维有效评级（系统评级优先，无则取人工标注）\n3. 满足关注条件（DL=S, PT≥B, LK≥B, SF≤2nd）→ 升级到「关注中」\n4. 完全无数据品种（无名称+无评级+无价格）→ 自动移除\n5. 有变动时发送通知",
-    "focus_monitor": "每5分钟检查「重点关注」(focused)品种：\n1. 先增量获取每只股票最新价格和K线数据\n2. 六维全部达标（DL=S, PT≥A, LK≥A, SF=1st, TY≥A, DN≥A）→ 执行模拟下单并转入「持仓中」\n3. 不满足重点条件（DL=S, PT≥A, LK≥A, SF=1st, TY≥A）但仍满足关注条件 → 降级回「关注中」\n4. 连关注条件都不满足 → 降级回「在库中」\n5. 触发下单或降级时发送通知",
-    "watch_monitor": "每1小时检查「关注中」(watching)品种：\n1. 先增量获取每只股票最新价格和K线数据\n2. 满足重点条件（DL=S, PT≥A, LK≥A, SF=1st, TY≥A）→ 升级到「重点关注」\n3. 不满足关注条件（DL=S, PT≥B, LK≥B, SF≤2nd）→ 降级回「在库中」\n4. 不会自动移除品种，仅做升降级\n5. 升降级时发送通知",
-    "news_collect": "每30分钟采集监控品种相关新闻：\n1. 获取「关注中」「重点关注」「持仓中」三个状态的品种\n2. 通过Yahoo Finance获取每只品种最新5条新闻\n3. 关键词异动检测（earnings/acquisition/merger/财报/并购/回购等）\n4. 新增新闻保存到数据库（自动去重）\n5. 检测到异动新闻时标记news_alert并发送通知",
-    "daily_report": "每天16:30收盘后推送日报：\n1. 汇总「重点关注」「关注中」「持仓中」品种数量\n2. 统计累计交易数、胜率、总盈亏、最大回撤\n3. 列出每只持仓的浮动盈亏金额和百分比\n4. 通过配置的通知渠道（飞书/企微等）推送卡片消息",
+    "scan_sweep":"近日按小时复查；其他到期品种从收盘10分钟后分批扫描，目标开盘前30分钟完成；单队列按截止优先排程并估算容量。",
+    "alert_delivery":"发送已持久化的机会提醒；失败有限重试，过期或停用品种不发送。",
 }
+
 
 
 def _load_job_configs() -> dict:
@@ -270,19 +250,21 @@ def update_job_trigger(job_id: str, trigger_type: str, trigger_args: dict) -> bo
     if job_id not in JOB_DEFINITIONS:
         return False
 
-    # 更新定义
-    JOB_DEFINITIONS[job_id]["trigger"] = trigger_type
-    JOB_DEFINITIONS[job_id]["trigger_args"] = trigger_args
-
-    # 如果调度器运行中，重新调度任务
+    if trigger_type not in ('cron','interval'):
+        raise ValueError('不支持的调度类型')
+    if trigger_type == 'interval' and sum(float(trigger_args.get(k,0)) for k in ('weeks','days','hours','minutes','seconds')) <= 0:
+        raise ValueError('调度间隔必须大于零')
+    trigger = (CronTrigger if trigger_type == 'cron' else IntervalTrigger)(timezone='Asia/Shanghai', **trigger_args)
+    with get_db() as conn:
+        conn.execute("INSERT INTO job_config(job_id,trigger_type,trigger_args) VALUES (?,?,?) ON CONFLICT(job_id) DO UPDATE SET trigger_type=excluded.trigger_type,trigger_args=excluded.trigger_args",
+                     (job_id,trigger_type,json.dumps(trigger_args)))
+    JOB_DEFINITIONS[job_id]['trigger'] = trigger_type
+    JOB_DEFINITIONS[job_id]['trigger_args'] = trigger_args
     if _scheduler and _scheduler.running:
-        if trigger_type == "cron":
-            trigger = CronTrigger(**trigger_args)
-        else:
-            trigger = IntervalTrigger(**trigger_args)
-
-        _scheduler.reschedule_job(job_id, trigger=trigger)
-        logger.info(f"已更新任务 {job_id} 的调度周期: {trigger_type} {trigger_args}")
+        paused = _scheduler.get_job(job_id).next_run_time is None
+        _scheduler.reschedule_job(job_id,trigger=trigger)
+        if paused:
+            _scheduler.pause_job(job_id)
 
     return True
 

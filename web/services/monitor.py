@@ -18,29 +18,36 @@ logger = logging.getLogger(__name__)
 
 
 def refresh_stock_data(stocks) -> int:
-    """刷新股票最新价格和K线数据（在扫描前调用）"""
+    """Refresh analysis before a decision; failures invalidate previous grades."""
+    from web.services.analysis import analyze_stock
+    from web import config
     updated = 0
-    for i, stock in enumerate(stocks):
-        if i > 0:
-            time.sleep(1)  # 每只股票间隔1秒，避免API限流
-        sym = stock['symbol']
-        market = stock.get('market', 'us')
+    for stock in stocks:
+        now = datetime.now().isoformat()
         try:
-            price = _fetch_latest_price(sym, market)
-            if price and price > 0:
-                with get_db() as conn:
-                    conn.execute(
-                        "UPDATE stocks SET last_price=?, last_price_time=? WHERE id=?",
-                        (price, datetime.now().isoformat(), stock['id'])
-                    )
-        except Exception as e:
-            logger.error(f"获取 {sym} 最新价失败: {e}\n{traceback.format_exc()}")
-        try:
-            from core import fetch_kline
-            fetch_kline(sym, bars=100)
+            result = analyze_stock(stock['symbol'], chart_dir=str(config.CHARTS_DIR))
+            if result.get('refresh_failed'):
+                raise ValueError('K线更新失败，暂不使用缓存评级进行自动交易')
+            price = _fetch_latest_price(stock['symbol'], stock.get('market', 'us'))
+            if not price or price <= 0:
+                raise ValueError('没有有效的最新报价')
+            with get_db() as conn:
+                grades = result['grades']
+                conn.execute("""UPDATE stocks SET status='completed',error_message=NULL,
+                    score_card_json=?,chart_path=?,dl_grade=?,pt_grade=?,lk_grade=?,
+                    sf_grade=?,ty_grade=?,dn_grade=?,conclusion=?,position_size=?,
+                    analyzed_at=?,kline_end_time=?,last_price=?,last_price_time=? WHERE id=?""",
+                    (json.dumps(result['score_card'],ensure_ascii=False),result['chart_path'],
+                     *[grades[k] for k in ('dl_grade','pt_grade','lk_grade','sf_grade','ty_grade','dn_grade')],
+                     result['conclusion'],result['position_size'],now,result['last_data_time'],price,now,stock['id']))
             updated += 1
-        except Exception as e:
-            logger.error(f"刷新 {sym} K线失败: {e}\n{traceback.format_exc()}")
+        except Exception as exc:
+            with get_db() as conn:
+                conn.execute("UPDATE stocks SET status='error',error_message=? WHERE id=?",(str(exc),stock['id']))
+            logger.error('刷新 %s 失败: %s',stock['symbol'],exc)
+    if updated:
+        from web.services.trader import get_account_summary
+        get_account_summary()
     return updated
 
 
@@ -54,6 +61,8 @@ def run_daily_scan() -> str:
     removed = 0
 
     for stock in stocks:
+        if stock.get('status') != 'completed' or stock.get('error_message'):
+            continue
         # 完全无数据（无名称 + 无评级 + 无价格）→ 自动移除
         if (not stock.get('symbol_name')
                 and not stock.get('last_price')
@@ -93,6 +102,8 @@ def run_watch_monitor() -> str:
     downgraded = 0
 
     for stock in stocks:
+        if stock.get('status') != 'completed' or stock.get('error_message'):
+            continue
         grades = get_effective_grades(stock)
 
         if meets_focused_criteria(grades):
@@ -123,6 +134,8 @@ def run_focus_monitor() -> str:
     downgraded = 0
 
     for stock in stocks:
+        if stock.get('status') != 'completed' or stock.get('error_message'):
+            continue
         grades = get_effective_grades(stock)
 
         # 检查是否满足下单条件
@@ -131,7 +144,6 @@ def run_focus_monitor() -> str:
                 from web.services.trader import execute_paper_trade
                 result = execute_paper_trade(stock)
                 if result and result.get('ok'):
-                    transition_stock(stock['id'], 'holding', 'DN触发-模拟下单')
                     triggered += 1
                     logger.info(f"[重点监控] {stock['symbol']} DN触发下单 grades={grades} result={result}")
                     _notify_trade(stock, result)
@@ -166,6 +178,8 @@ def check_holding_positions() -> str:
     closed = 0
 
     for stock in stocks:
+        if stock.get('status') != 'completed' or stock.get('error_message'):
+            continue
         try:
             from web.services.trader import check_stop_loss_take_profit
             result = check_stop_loss_take_profit(stock)
@@ -207,6 +221,9 @@ def refresh_latest_prices(statuses=None) -> str:
             except Exception as e:
                 logger.error(f"[价格刷新] 获取 {stock['symbol']} 最新价失败: {e}\n{traceback.format_exc()}")
 
+    if updated:
+        from web.services.trader import get_account_summary
+        get_account_summary()
     summary = f"刷新 {total} 只品种价格，成功 {updated}"
     logger.info(f"[价格刷新] {summary}")
     return summary
@@ -386,7 +403,7 @@ def _notify_trade(stock: dict, trade_result: dict):
             f"交易信号: {stock['symbol']}",
             {
                 "品种": f"{stock['symbol']} {stock.get('symbol_name', '')}",
-                "方向": trade_result.get('direction', 'long'),
+                "方向": trade_result.get('direction', 'unknown'),
                 "入场价": str(trade_result.get('price', '')),
                 "止损价": str(trade_result.get('stop_loss', '')),
                 "数量": str(trade_result.get('quantity', '')),

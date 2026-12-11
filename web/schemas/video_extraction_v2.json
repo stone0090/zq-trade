@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "local-video-extraction-v2",
+  "type": "object",
+  "required": [
+    "valuable_views",
+    "gt_candidates",
+    "unresolved_terms",
+    "processing_errors"
+  ],
+  "properties": {
+    "valuable_views": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source_lines",
+          "frame_ids",
+          "source_context",
+          "condition_or_exception",
+          "claim",
+          "evidence_kind",
+          "exact_source_quotes",
+          "applicable_mode",
+          "speaker_identity",
+          "review_status"
+        ],
+        "properties": {
+          "source_lines": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "frame_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "source_context": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "condition_or_exception": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "claim": {
+            "type": "string",
+            "minLength": 1
+          },
+          "evidence_kind": {
+            "enum": [
+              "explicit_utterance",
+              "visual_observation",
+              "model_interpretation"
+            ]
+          },
+          "exact_source_quotes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "applicable_mode": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "speaker_identity": {
+            "const": "unknown"
+          },
+          "review_status": {
+            "const": "pending"
+          }
+        }
+      }
+    },
+    "gt_candidates": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": [
+          "source_lines",
+          "frame_ids",
+          "source_context",
+          "condition_or_exception",
+          "utterance_role",
+          "possible_verdict",
+          "teacher_reason_candidate",
+          "trigger_condition",
+          "preplanned_anchor",
+          "decision_direction",
+          "symbol",
+          "timeframe",
+          "timeframe_evidence",
+          "decision_cutoff",
+          "market_alignment",
+          "episode_group",
+          "answer_isolation_verified",
+          "qualified_gt",
+          "missing_evidence"
+        ],
+        "properties": {
+          "source_lines": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "frame_ids": {
+            "type": "array",
+            "items": {
+              "type": "integer"
+            }
+          },
+          "source_context": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "condition_or_exception": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "utterance_role": {
+            "enum": [
+              "actual_verdict",
+              "conditional_plan",
+              "general_rule",
+              "hypothetical_example",
+              "student_quote",
+              "unknown"
+            ]
+          },
+          "possible_verdict": {
+            "enum": [
+              "allow",
+              "reject",
+              "wait",
+              "attention_only",
+              "unknown"
+            ]
+          },
+          "teacher_reason_candidate": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "trigger_condition": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "preplanned_anchor": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "decision_direction": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "symbol": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timeframe": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "timeframe_evidence": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "required": [
+                  "quote",
+                  "source_lines",
+                  "frame_ids"
+                ],
+                "properties": {
+                  "quote": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "source_lines": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  },
+                  "frame_ids": {
+                    "type": "array",
+                    "items": {
+                      "type": "integer"
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          "decision_cutoff": {
+            "type": "null"
+          },
+          "market_alignment": {
+            "type": "null"
+          },
+          "episode_group": {
+            "type": "null"
+          },
+          "answer_isolation_verified": {
+            "const": false
+          },
+          "qualified_gt": {
+            "const": false
+          },
+          "missing_evidence": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "exact_source_quotes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    "unresolved_terms": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "processing_errors": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    }
+  }
+}

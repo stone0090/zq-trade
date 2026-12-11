@@ -1,0 +1,29 @@
+{
+  "schema": "video-extraction-review-contract-v4",
+  "output_schema_id": "local-video-extraction-v4",
+  "scope": "Candidate knowledge, source/role engineering checks; not teacher GT or trading acceptance",
+  "role_policy": {
+    "non_actual_roles": [
+      "hypothetical_example",
+      "general_rule",
+      "conditional_plan",
+      "student_quote",
+      "unknown"
+    ],
+    "non_actual_possible_verdict": "unknown",
+    "non_actual_verdict_status": "not_a_verdict",
+    "actual_role": "actual_verdict",
+    "actual_status": "reported_verdict_pending_review",
+    "attention_and_waiting": "action_state, never substitute for actual verdict"
+  },
+  "citation_policy": "Each quote has exactly one source_line. Cross-segment claims list separate bindings; exact_source_quotes is their ordered quote projection. No whole-bundle concatenation.",
+  "knowledge_policy": "One observation/rule/execution_action per view; quoted human or standing-order actor remains explicit. Software automation belongs only to software_proposals, teacher_confirmed=false and implementation_verified=false.",
+  "phase_policy": "Separate observed, pending, hypothetical, retrospective and unknown conditions; no future outcome establishes a pending condition.",
+  "review_policy": "Invalid candidates keep extraction rejected. Valid engineering items remain pending context/semantic/audio review and cannot be accepted as complete rules. Raw historical responses never rewritten.",
+  "qualified_GT_count": 0,
+  "context_policy": "Every conclusion/action declares a continuous ASR span and same-example background with exact line bindings. Preserve intervening constraints, stages, future conditions and original modality. All context remains pending human review.",
+  "stage_policy": "Keep screening, watch, post_alert_review, entry and position_management distinct. Watch or alert is not permission to enter. Conditional plans may share a hypothetical example background.",
+  "modality_policy": "Preserve required/recommended/possible/hypothetical/descriptive/unknown independently of observed/pending/retrospective phase; recommended must not become required, and pending must not become observed.",
+  "gap_policy": "Deterministic report shows every unquoted source line inside the declared span (or inferred legacy span). These are review prompts, not automatically identified conditions. No keyword-specific semantic certification.",
+  "software_origin_policy": "Distinguish source_suggestion with per-line quotes from new engineering_suggestion; neither certifies teacher identity or implementation."
+}

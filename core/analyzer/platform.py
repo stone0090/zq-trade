@@ -7,6 +7,7 @@ PT 平台位/颈线位检测
 """
 import numpy as np
 import pandas as pd
+from dataclasses import replace
 
 from core.types import AnalyzerConfig, PlatformResult, GradeScore, StructureResult
 from core.utils.helpers import calc_atr, price_clustering, candle_body
@@ -15,7 +16,9 @@ from core.utils.helpers import calc_atr, price_clustering, candle_body
 def analyze_platform(df: pd.DataFrame,
                      structure: StructureResult,
                      config: AnalyzerConfig = None,
-                     market: str = 'cn') -> PlatformResult:
+                     market: str = 'cn', *, entry_direction: str | None = None,
+                     candidate_levels: dict | None = None,
+                     boundary_search: bool = False) -> PlatformResult:
     """
     PT 平台位/颈线位分析。
 
@@ -34,6 +37,35 @@ def analyze_platform(df: pd.DataFrame,
 
     start = structure.structure_start_idx
     end = structure.structure_end_idx
+    # A coarse rolling DL window can still include the current launch bar.
+    # Build the level from already observed history first. Only a fresh full
+    # upward gap can establish this boundary without guessing a DN trigger:
+    # previous Close is on the historical level's valid side and the whole
+    # current range is above both that level and the previous bar's range.
+    # Never remove an earlier outside run, manufacture another test, or alter
+    # the caller's DL count. Momentum/entry qualification is still independent.
+    if (entry_direction == 'bullish' and end == len(df)-1 and end-start >= 10
+            and df.iloc[end]['Low'] > df.iloc[end-1]['High']):
+        history = replace(structure, structure_end_idx=end-1, kline_count=end-start)
+        prior = analyze_platform(df, history, config, market=market, entry_direction=entry_direction, candidate_levels=candidate_levels, boundary_search=boundary_search)
+        if (prior.resistance_price > 0
+                and df.iloc[end-1]['Close'] <= prior.resistance_zone_high
+                and df.iloc[end]['Low'] > prior.resistance_zone_high):
+            prior.excluded_terminal_gap_idx = end
+            prior.reasoning.append(
+                f'当前第{end}根全幅向上跳空与历史平台分开：历史测试及穿越截至第{end-1}根；'
+                '当前K不计历史穿越或新增测试，DL原计数保留，DN及入场资格另核')
+            return prior
+    if (entry_direction == 'bearish' and end == len(df)-1 and end-start >= 10
+            and df.iloc[end]['High'] < df.iloc[end-1]['Low']):
+        history = replace(structure, structure_end_idx=end-1, kline_count=end-start)
+        prior = analyze_platform(df, history, config, market=market, entry_direction='bearish', candidate_levels=candidate_levels, boundary_search=boundary_search)
+        if (prior.support_price > 0 and df.iloc[end-1]['Close'] >= prior.support_zone_low
+                and df.iloc[end]['High'] < prior.support_zone_low):
+            prior.excluded_terminal_gap_idx = end
+            prior.reasoning.append(f'当前第{end}根全幅向下跳空与历史平台分开：历史测试及穿越截至第{end-1}根')
+            return prior
+    result.historical_evaluation_end_idx = end
     struct_df = df.iloc[start: end + 1]
 
     if len(struct_df) < 10:
@@ -64,6 +96,15 @@ def analyze_platform(df: pd.DataFrame,
     resistance_candidates = price_clustering(upper_highs, bin_width, top_n=5)
     support_candidates = price_clustering(lower_lows, bin_width, top_n=5)
 
+    # Recovered structures retain the level that justified the extension.
+    # Recluster its touches and regrade on the WHOLE recovered scope; do not
+    # silently switch to a more frequently crossed interior price afterwards.
+    if candidate_levels:
+        if 'resistance' in candidate_levels:
+            resistance_candidates = [tuple(candidate_levels['resistance'][:2])]
+        if 'support' in candidate_levels:
+            support_candidates = [tuple(candidate_levels['support'][:2])]
+
     all_candidates = []
     for price, freq in resistance_candidates:
         all_candidates.append((price, freq, 'resistance'))
@@ -72,17 +113,25 @@ def analyze_platform(df: pd.DataFrame,
     result.all_candidates = [(p, f) for p, f, _ in all_candidates]
 
     # ─── 2. 分别找出最佳阻力位和最佳支撑位 ───
+    # The broad search band belongs to DL recovery, not PT measurement. Carry
+    # its level identity only; a far-away historical wick cannot enlarge the
+    # final touch, penetration or displayed price band for this whole unit.
+    # DL recovery keeps its existing search geometry. Final PT always uses
+    # typical bodies; changing display/measurement padding must not silently
+    # redefine the DL search's established phase boundaries.
+    search_padding = (float((struct_df.Close-struct_df.Open).abs().mean())
+                      if boundary_search else None)
     best_resistance = _find_best_candidate(
         struct_df, resistance_candidates, 'resistance', tolerance,
-        config.pt_min_touch_interval, base_atr, config
+        config.pt_min_touch_interval, base_atr, config, zone_padding_body=search_padding
     )
     # A股只检测阻力位，跳过支撑位
-    if market == 'cn':
+    if market == 'cn' and entry_direction not in ('bearish', 'auto'):
         best_support = None
     else:
         best_support = _find_best_candidate(
             struct_df, support_candidates, 'support', tolerance,
-            config.pt_min_touch_interval, base_atr, config
+            config.pt_min_touch_interval, base_atr, config, zone_padding_body=search_padding
         )
 
     # ─── 3. 存储阻力位结果 ───
@@ -100,6 +149,7 @@ def analyze_platform(df: pd.DataFrame,
         result.resistance_score = score
         if reason:
             result.reasoning.append(f"阻力位{score}: {reason}")
+        _note_recovery_events(result, best_resistance, start, '阻力位')
 
     # ─── 4. 存储支撑位结果 ───
     if best_support:
@@ -116,6 +166,7 @@ def analyze_platform(df: pd.DataFrame,
         result.support_score = score
         if reason:
             result.reasoning.append(f"支撑位{score}: {reason}")
+        _note_recovery_events(result, best_support, start, '支撑位')
 
     # ─── 5. 尾部能量释放检测 ───
     tail_window = min(config.pt_tail_window, len(struct_df))
@@ -183,6 +234,19 @@ def activate_platform(pt: PlatformResult, direction: str):
     # else: keep current active
 
 
+def _note_recovery_events(result, candidate, structure_start, side):
+    """Keep the counted return bars traceable without certifying adjustment."""
+    if candidate['body_pens'] <= 0:
+        return
+    local_indices = candidate['post_pen_test_indices']
+    global_indices = [structure_start + i for i in local_indices]
+    result.reasoning.append(
+        f"{side}穿越后独立离开/返回{len(local_indices)}次："
+        f"全图K线索引{global_indices}；"
+        f"按整根离开或跨完整触碰带开盘跳空后返回去重，完整调整结构仍需复核"
+    )
+
+
 def _set_active(pt: PlatformResult, pt_type: str):
     """将指定类型的平台设为激活状态"""
     if pt_type == 'resistance':
@@ -208,16 +272,18 @@ def _set_active(pt: PlatformResult, pt_type: str):
 
 
 def _find_best_candidate(struct_df, candidates, pt_type, tolerance,
-                         min_interval, base_atr, config):
+                         min_interval, base_atr, config, *, zone_padding_body=None):
     """
     从候选列表中找出最佳平台位。
 
-    区间宽度动态决定: 基于实际触碰点价格分布 + K线实体均宽作为padding。
+    最终价带基于重新确认的触碰点分布与典型实体宽度；DL搜索几何另算。
     """
     best = None
     best_score = float('-inf')
 
-    avg_body = (struct_df['Close'] - struct_df['Open']).abs().mean()
+    typical_body = float((struct_df['Close'] - struct_df['Open']).abs().median())
+    if zone_padding_body is not None:
+        typical_body = zone_padding_body
 
     # 穿越判定用更宽容忍带（2倍触碰容忍），"稍微超过"不算穿越
     pen_tolerance = tolerance * 2
@@ -230,11 +296,12 @@ def _find_best_candidate(struct_df, candidates, pt_type, tolerance,
         )
 
         # 实体穿越后的有效测试次数
-        post_pen_tests = 0
+        post_pen_test_indices = []
         if body_pens > 0:
-            post_pen_tests = _count_post_penetration_tests(
+            post_pen_test_indices = _post_penetration_test_indices(
                 struct_df, center_price, pen_tolerance, pt_type
             )
+        post_pen_tests = len(post_pen_test_indices)
 
         # 首次接近PT时的过冲检测
         first_overshoot_atr = _detect_first_approach_overshoot(
@@ -244,7 +311,8 @@ def _find_best_candidate(struct_df, candidates, pt_type, tolerance,
         total_pens = shadow_pens + body_pens
         # 候选评分: 测试次数优先，穿越是瑕疵
         # 达到最低触碰数的候选大幅加分，确保优先于未达标候选
-        candidate_score = len(touches) * 3 - body_pens * 2 - shadow_pens * 1
+        candidate_score = (len(touches) * 3 - body_pens * 2 - shadow_pens
+                           + np.log1p(freq))
         if len(touches) >= config.pt_min_touch_count:
             candidate_score += 100
 
@@ -253,14 +321,16 @@ def _find_best_candidate(struct_df, candidates, pt_type, tolerance,
             touch_prices = [tp[1] for tp in touches]
             tp_max = max(touch_prices)
             tp_min = min(touch_prices)
-            zone_high = max(tp_max, center_price) + avg_body * 0.5
-            zone_low = min(tp_min, center_price) - avg_body * 0.5
+            zone_high = max(tp_max, center_price) + typical_body * 0.5
+            zone_low = min(tp_min, center_price) - typical_body * 0.5
         else:
-            zone_high = center_price + avg_body
-            zone_low = center_price - avg_body
+            padding = typical_body if zone_padding_body is not None else typical_body * 0.5
+            zone_high = center_price + padding
+            zone_low = center_price - padding
 
         # 计算测试间隔的均匀性
         avg_interval = _calc_avg_interval(touches)
+        intervals = [b[0] - a[0] for a, b in zip(touches, touches[1:])]
 
         if candidate_score > best_score:
             best_score = candidate_score
@@ -274,16 +344,19 @@ def _find_best_candidate(struct_df, candidates, pt_type, tolerance,
                 'shadow_pens': shadow_pens,
                 'body_pens': body_pens,
                 'post_pen_tests': post_pen_tests,
+                'post_pen_test_indices': post_pen_test_indices,
                 'pen_events': pen_events,
                 'avg_interval': avg_interval,
+                'min_interval': min(intervals) if intervals else 0,
+                'median_interval': float(np.median(intervals)) if intervals else 0,
                 'first_overshoot_atr': first_overshoot_atr,
                 'freq': freq,
                 'type': pt_type,
             }
 
-    if best and best['touch_count'] == 0:
-        return None
-
+    # Retain the candidate's penetration facts even if no independent return
+    # was observed. Its grade is C; absence of tests must not erase an outside
+    # run and make it appear to be a fresh terminal gap.
     return best
 
 
@@ -305,9 +378,20 @@ def _grade_platform(candidate: dict, config: AnalyzerConfig) -> tuple:
     body_pens = candidate['body_pens']
     post_pen_tests = candidate['post_pen_tests']
     avg_interval = candidate['avg_interval']
+    shortest_interval = candidate.get('min_interval', avg_interval)
+    typical_interval = candidate.get('median_interval', shortest_interval)
     first_overshoot = candidate.get('first_overshoot_atr', 0.0)
     min_required = config.pt_min_touch_count  # 3
     ideal_interval = config.pt_min_touch_interval  # 20
+
+    # Additional nearby return events cannot erase an already sufficient
+    # distributed set at this SAME price. Keep every observed touch; use the
+    # existing spacing reference only to test whether such a set exists.
+    distributed = []
+    for idx in sorted({int(t[0]) for t in candidate.get('touches', [])}):
+        if not distributed or idx - distributed[-1] >= ideal_interval:
+            distributed.append(idx)
+    has_distributed_set = len(distributed) >= min_required
 
     # 不足3次测试 → C
     if tc < min_required:
@@ -315,6 +399,12 @@ def _grade_platform(candidate: dict, config: AnalyzerConfig) -> tuple:
 
     # ≥3次测试 + 实体未穿越
     if body_pens == 0:
+        # Close but separate leave/return events remain observable. Their
+        # spacing affects quality, not whether they are silently discarded.
+        if typical_interval < ideal_interval and not has_distributed_set:
+            return GradeScore.B, f"独立返回普遍较近（间距中位数{typical_interval:.0f}根）"
+        if shortest_interval < ideal_interval:
+            return GradeScore.A, f"部分返回较近（最短{shortest_interval:.0f}根）"
         # 测试事件有过高点(≥0.25 ATR) → A
         if first_overshoot >= config.pt_first_overshoot_threshold:
             detail = f"首测过高点{first_overshoot:.2f}ATR"
@@ -325,30 +415,19 @@ def _grade_platform(candidate: dict, config: AnalyzerConfig) -> tuple:
         if avg_interval >= ideal_interval:
             detail = f"影线穿越{shadow_pens}次（不影响评级）" if shadow_pens > 0 else ""
             return GradeScore.S, detail
-        # 间隔偏短 → A
-        detail = f"间隔{avg_interval:.0f}根偏短"
-        if shadow_pens > 0:
-            detail += f"，影线穿越{shadow_pens}次"
-        return GradeScore.A, detail
+        return GradeScore.A, f"测试平均间隔{avg_interval:.0f}根"
 
     # 实体穿越后又有≥2次测试恢复 → A
     if body_pens > 0 and post_pen_tests >= 2:
+        if body_pens > 1 or (typical_interval < ideal_interval and not has_distributed_set):
+            return GradeScore.B, (
+                f"实体穿越{body_pens}次，后有{post_pen_tests}次返回；"
+                f"反复穿越或测试较近（最短{shortest_interval:.0f}根）")
         return GradeScore.A, f"实体穿越{body_pens}次，但穿越后有{post_pen_tests}次测试恢复"
 
     # 实体穿越后不足2次测试 → C（恢复不够，平台无效）
     if body_pens > 0 and post_pen_tests < 2:
         return GradeScore.C, f"实体穿越{body_pens}次，穿越后仅{post_pen_tests}次测试（恢复不够）"
-
-    # 有穿越但还有测试；或间隔不够
-    if tc >= min_required:
-        reasons = []
-        if body_pens > 0:
-            reasons.append(f"实体穿越{body_pens}次")
-        if shadow_pens > 0:
-            reasons.append(f"影线穿越{shadow_pens}次")
-        if avg_interval < ideal_interval:
-            reasons.append(f"测试间隔{avg_interval:.0f}根偏短")
-        return GradeScore.B, "、".join(reasons) if reasons else "穿越较多"
 
     return GradeScore.C, f"仅{tc}次测试"
 
@@ -357,29 +436,43 @@ def _count_touches(struct_df: pd.DataFrame, price: float,
                    tolerance: float, min_interval: int,
                    pt_type: str) -> list:
     """
-    统计有效触碰次数。
+    按已观察的离开/返回归组，而不是每隔固定根数截取一个碰价点。
 
-    对于支撑平台: K线的Low接近平台价且收盘在平台价之上（从下方弹起）
-    对于阻力平台: K线的High接近平台价且收盘在平台价之下（从上方回落）
+    阻力须先整根在下方离带且收盘离中心至少一份当地ATR，再向上返回；
+    支撑镜像。连续贴线及小幅带边抖动仅记一次。ATR随行情变化。
+    首根Open在有效侧带外时，其后High/Low的先后可知；从无效侧跌穿
+    阻力（或涨穿支撑）不能冒充测试。min_interval只作质量参考，由分档
+    使用；这里不以20根删除独立事件。该几何去重不认证老师完整调整。
     """
     touches = []
-    last_touch_pos = -min_interval - 1
+    armed = False
+    noise = calc_atr(struct_df).to_numpy(dtype=float)
 
     for i in range(len(struct_df)):
         row = struct_df.iloc[i]
-        pos = i
-
-        if pos - last_touch_pos < min_interval:
-            continue
-
         if pt_type == 'support':
-            if abs(row['Low'] - price) <= tolerance and row['Close'] >= price:
-                touches.append((i, float(row['Low']), 'support'))
-                last_touch_pos = pos
+            away = row['Low'] > price + tolerance and row['Close'] >= price + max(tolerance, noise[i])
+            opened_away = row['Open'] > price + tolerance
+            touch = abs(row['Low'] - price) <= tolerance and row['Close'] >= price
+            wick = float(row['Low'])
+            invalid_close = row['Close'] < price - tolerance
         else:
-            if abs(row['High'] - price) <= tolerance and row['Close'] <= price:
-                touches.append((i, float(row['High']), 'resistance'))
-                last_touch_pos = pos
+            away = row['High'] < price - tolerance and row['Close'] <= price - max(tolerance, noise[i])
+            opened_away = row['Open'] < price - tolerance
+            touch = abs(row['High'] - price) <= tolerance and row['Close'] <= price
+            wick = float(row['High'])
+            invalid_close = row['Close'] > price + tolerance
+        # Only an initial observable approach, or a full intervening outside
+        # bar with a noise-sized departure, establishes order. An in-band
+        # candle's unknown H/L ordering
+        # cannot rearm a test on every bar of the same contact cluster.
+        if away or (i == 0 and opened_away):
+            armed = True
+        if invalid_close:
+            armed = False
+        if touch and armed:
+            touches.append((i, wick, pt_type))
+            armed = False
 
     return touches
 
@@ -436,9 +529,22 @@ def _count_penetrations_detailed(struct_df: pd.DataFrame, price: float,
 
 def _count_post_penetration_tests(struct_df: pd.DataFrame, price: float,
                                   tolerance: float, pt_type: str) -> int:
+    """Count independent leave/return events after the final body penetration."""
+    return len(_post_penetration_test_indices(struct_df, price, tolerance, pt_type))
+
+
+def _post_penetration_test_indices(struct_df: pd.DataFrame, price: float,
+                                   tolerance: float, pt_type: str) -> list:
     """
-    统计最后一次实体穿越之后的有效测试次数。
+    找出最后一次实体穿越后的独立测试返回位置（结构内索引）。
     与 _count_penetrations_detailed 保持一致：排除结构起始高位K线。
+
+    价格必须先完整回到平台有效侧并离开触碰带，再回来测试：
+    阻力位要求一根K线的High低于触碰带下沿，支撑位对称。
+    跨完整触碰带的开盘跳空也可证明先离开后返回：前收在无效侧带外，
+    本根Open在有效侧带外，之后才到本根High/Low；不能用任意带外Open重复计数。
+    每次返回只记一次；连续贴线不重复计，下一次须重新离开再返回。
+    这是事件计数的最低去重条件，不代表完整调整结构已核验。
     """
     # 找到最后一次实体穿越的位置（排除结构起始处自然偏离）
     last_pen_idx = -1
@@ -461,20 +567,37 @@ def _count_post_penetration_tests(struct_df: pd.DataFrame, price: float,
         was_body_pen = body_pen
 
     if last_pen_idx < 0:
-        return 0
+        return []
 
-    # 穿越后的有效测试次数
-    count = 0
+    # A return from the invalid side is not yet a retest of the platform.
+    # Require an observable departure on the valid side before arming each
+    # new test. Staying in the band cannot manufacture multiple events.
+    test_indices = []
+    left_band = False
     for i in range(last_pen_idx + 1, len(struct_df)):
         row = struct_df.iloc[i]
+        previous_close = struct_df.iloc[i - 1]['Close']
         if pt_type == 'support':
-            if abs(row['Low'] - price) <= tolerance and row['Close'] >= price:
-                count += 1
+            away = row['Low'] > price + tolerance
+            touch = abs(row['Low'] - price) <= tolerance and row['Close'] >= price
+            opened_across_band = (previous_close < price - tolerance and
+                                  row['Open'] > price + tolerance)
         else:
-            if abs(row['High'] - price) <= tolerance and row['Close'] <= price:
-                count += 1
+            away = row['High'] < price - tolerance
+            touch = abs(row['High'] - price) <= tolerance and row['Close'] <= price
+            opened_across_band = (previous_close > price + tolerance and
+                                  row['Open'] < price - tolerance)
 
-    return count
+        # Open is known to precede the same bar's High/Low. A gap across the
+        # whole band therefore supplies departure-before-return evidence even
+        # without an intervening outside bar. A normal in-band opening does not.
+        if away or opened_across_band:
+            left_band = True
+        if touch and left_band:
+            test_indices.append(i)
+            left_band = False
+
+    return test_indices
 
 
 def _calc_avg_interval(touches: list) -> float:

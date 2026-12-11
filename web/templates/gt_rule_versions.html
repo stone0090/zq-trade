@@ -1,0 +1,77 @@
+{% extends "base.html" %}
+{% block title %}{{ dataset.symbol }} 版本回放 - ZQ-Trade{% endblock %}
+{% block content %}
+<a href="{{ request.url_for('page_stock_detail', stock_id=stock_id) }}">← 返回样本</a>
+<h1 class="text-2xl font-bold mt-2 mb-4">{{ dataset.symbol }} 版本回放</h1>
+<div class="card mb-4">
+  <p class="text-sm text-gray-600">冻结截止 {{ dataset.cutoff }}（{{ dataset.timezone }}） · {{ dataset.bars|length }} 根小时线</p>
+  <p class="text-xs text-gray-500 break-all mb-4">输入指纹 {{ input_sha }}</p>
+  <form method="post" class="flex flex-wrap items-center gap-2">
+    <input type="hidden" name="input_sha" value="{{ input_sha }}">
+    <label for="gt-replay-version">规则版本</label>
+    <select name="version" id="gt-replay-version" required>
+      <option value="V3" selected>V3 · 冻结行情规则计算</option>
+      <option value="V1">V1 · 固定看多</option>
+      <option value="V2">V2 · 自动方向</option>
+    </select>
+    <button class="btn btn-primary btn-sm" type="submit">运行回放</button>
+  </form>
+</div>
+<div class="card" style="overflow-x:auto">
+  <h2 class="text-lg font-bold mb-3">当前冻结历史</h2>
+  {% if history %}
+  <table class="w-full text-sm">
+    <thead>
+      <tr><th>版本</th><th>运行时间（UTC）</th><th>源码指纹</th>{% for dim in ('DL','PT','LK','SF','TY','DN') %}<th scope="col">{{ dim }}</th>{% endfor %}</tr>
+    </thead>
+    <tbody>
+      {% for row in history %}
+      <tr class="text-center" data-version="{{ row.version }}">
+        <th scope="row">{{ row.version }}</th>
+        <td>{{ row.saved_at[:19]|replace('T', ' ') }}</td>
+        <td><code title="{{ row.version_spec.sha256 }}">{{ row.version_spec.sha256[:12] }}</code></td>
+        {% for dim in ('dl','pt','lk','sf','ty','dn') %}
+        <td>{{ row.result.grades.get(dim ~ '_grade') or '待定' }}
+          {% if dim == 'lk' and row.result.contour_evidence and row.result.contour_evidence.context_review %}
+            {% set context = row.result.contour_evidence.context_review %}
+            {% set location = '高位' if context.direction == 'long' else '低位' %}
+            {% if context.contour == 'ordinary_or_rough' %}
+              <small class="block text-gray-500">{{ location }}结构轮廓普通或不匀</small>
+            {% elif context.contour == 'exceptionally_even' %}
+              <small class="block text-gray-500">{{ location }}结构轮廓工整</small>
+            {% else %}
+              <small class="block text-gray-500">{{ location }}结构轮廓待核</small>
+            {% endif %}
+          {% endif %}
+          {% if dim == 'sf' and row.result.release_review %}
+            {% set review = row.result.release_review %}
+            {% if review.measurement and review.measurement.retest_and_adjustment_present is sameas false %}
+              <small class="block text-gray-500">{{ review.selected|replace('E', 'K') }} 后未触回参考带</small>
+            {% elif review.status in ('pending', 'ambiguous_candidates', 'model_not_configured') %}
+              <small class="block text-gray-500">释放归属待核</small>
+            {% endif %}
+          {% endif %}
+          {% if dim == 'dn' and row.version == 'V3' %}
+            {% set evidence = row.result.get('momentum_evidence') or {} %}
+            {% set diagnostic = (row.result.get('components') or {}).get('dn_result') or {} %}
+            {% set observation = dataset.bars[-1].id %}
+            {% set confirmation = diagnostic.get('trigger_idx') %}
+            {% if confirmation is integer and 0 <= confirmation < observation and not diagnostic.get('pending')
+                  and not (evidence.get('claim') or {}).get('grade') %}
+              <small class="block text-gray-500">评级对应 K{{ confirmation }}，观察至 K{{ observation }}</small>
+            {% endif %}
+            {% if evidence.get('status') == 'ambiguous_event_role' %}
+              <small class="block text-gray-500">K{{ observation }} 收越参考带，动能归属待核</small>
+            {% endif %}
+          {% endif %}
+        </td>
+        {% endfor %}
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% else %}
+  <p class="text-sm text-gray-500">这份冻结行情暂无回放记录。</p>
+  {% endif %}
+</div>
+{% endblock %}

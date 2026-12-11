@@ -43,9 +43,9 @@ r = client.get('/api/universe/stats')
 check("Universe stats", r.status_code == 200)
 
 # 3. 添加品种 - 自动市场检测 + 自动分析（用不太可能已存在的代码）
-r = client.post('/api/universe/add', json={'symbol': 'ZZZ_TEST', 'watch_status': 'pending'})
+r = client.post('/api/universe/add', json={'symbol': 'ZZZ-TEST', 'watch_status': 'pending'})
 data = r.json()
-check("Add stock ZZZ_TEST", r.status_code == 200 and data.get('ok'))
+check("Add stock ZZZ-TEST", r.status_code == 200 and data.get('ok'))
 msg = data.get('message', '')
 check("Auto-analysis triggered", '分析' in msg or '已添加' in msg, f"msg={msg}")
 
@@ -114,15 +114,15 @@ if holding:
     check("Cannot delete holding stock", r.status_code == 400)
 
 # 8. 调度器 - 修改任务周期
-r = client.put('/api/scheduler/jobs/focus_monitor/trigger', json={
+r = client.put('/api/scheduler/jobs/scan_sweep/trigger', json={
     'trigger': 'interval', 'trigger_args': {'minutes': 10}
 })
-check("Update focus_monitor trigger", r.status_code == 200)
+check("Update scan_sweep trigger", r.status_code == 200)
 
 # 验证修改生效
 r = client.get('/api/scheduler/jobs')
 jobs = r.json()
-fm = [j for j in jobs if j['id'] == 'focus_monitor']
+fm = [j for j in jobs if j['id'] == 'scan_sweep']
 check("Trigger updated to 10min", fm and fm[0]['trigger_args']['minutes'] == 10)
 
 # 9. 日志分页

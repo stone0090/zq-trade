@@ -1,86 +1,80 @@
 {% extends "base.html" %}
-{% block title %}ZQ-Trade 六维分析标注系统{% endblock %}
+{% block title %}ZQ-Trade GT库{% endblock %}
 
 {% block content %}
-<!-- 顶栏 -->
-<div class="flex items-center justify-between mb-4">
-  <h1 class="text-2xl font-bold text-gray-800">标注列表</h1>
-  <div class="flex items-center gap-2">
-    <button class="btn btn-ghost btn-sm" onclick="openTagModal()">管理标签</button>
-    <button class="btn btn-primary" onclick="openImportModal()">+ 导入股票</button>
+{% include 'list_styles.html' %}
+<style>
+.gt-library .list-table{min-width:1218px}.gt-library .list-table .select-cell{width:36px}.gt-library .list-table th:nth-child(2){width:140px}.gt-library .list-table th:nth-child(3){width:130px}.gt-library .list-table th:nth-child(4){width:172px}.gt-library .list-table th:nth-child(5),.gt-library .list-table th:nth-child(6){width:210px}.gt-library .list-table th:nth-child(7){width:88px}.gt-library .list-table th:last-child{width:132px}
+.gt-library-review .list-table th:nth-child(2){width:148px}
+.gt-library-review .list-table th:nth-child(3){width:102px}
+.gt-library-review .list-table th:nth-child(4){width:178px}
+.gt-library-review .list-table th.judgment-heading{width:214px;padding-inline:8px}
+.gt-library-review .judgment-cell,.gt-library-review .list-time{padding-inline:8px}
+.gt-library-review .stock-top .tag{flex-shrink:0;white-space:nowrap}
+.gt-library-review .review-status{margin-top:6px}
+.gt-library-review .review-status .tag{white-space:nowrap}
+.gt-library-review .list-table th:last-child{width:78px}
+.gt-library-review .list-row-actions{flex-direction:column;align-items:stretch;gap:4px}
+.gt-library-review .list-row-actions .btn{width:100%}
+.gt-library-review .list-grade{gap:3px}
+.gt-library-review .list-grades .tag{min-width:24px;max-width:4.8em;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.gt-library .stock-cell{width:140px;max-width:140px}.gt-library .list-time{font-size:12px}.gt-library .judgment-cell{vertical-align:middle;padding-top:12px;padding-bottom:12px}.gt-library .judgment-empty{color:#9ca3af;font-size:12px}
+.gt-library .list-filters{gap:8px}.gt-library .list-filters label{gap:6px;white-space:nowrap}.gt-library .list-filters select{min-width:0;padding:6px 8px}.gt-library #filter-label{width:92px}.gt-library #filter-market{width:70px}.gt-library #filter-rating-source{width:108px}.gt-library .list-filters>select{width:58px}.gt-library #filter-sf{width:68px}.gt-library .list-filters .btn{padding:8px 12px}
+
+</style>
+<div class="data-list gt-library{% if sample_usage != 'test' %} gt-library-review{% endif %}">
+<div class="list-header">
+  <div><h1>GT库</h1><p>查看六维评级，点击样本核对判据与标注。</p></div>
+  <div class="list-actions">
+    {% if sample_usage == "test" %}
+    <button type="button" id="export-test-results" class="btn btn-ghost" onclick="exportFilteredTestResults()" title="导出当前筛选内的测试集结果，不限当前页">导出当前结果</button>
+    {% else %}
+    {% if intent_research_enabled %}<a class="btn btn-ghost" href="/research/intent">意图标注</a>{% endif %}
+    <a id="export-link" href="/api/export" class="btn btn-ghost" title="导出当前筛选下的全部结果，不限当前页" download>导出当前结果</a>
+    {% endif %}
+    <button type="button" class="btn btn-ghost" onclick="openTagModal()">管理标签</button>
+    <button type="button" class="btn btn-primary" onclick="openImportModal()">添加GT样本</button>
   </div>
 </div>
-
 <!-- 标签筛选 chips -->
-<div id="tag-chips" class="flex flex-wrap gap-2 mb-4">
-  <span class="tag tag-S cursor-pointer" onclick="filterByTag('')">全部</span>
-</div>
-
-<!-- 筛选栏 + 统计 -->
-<div class="flex items-center justify-between mb-4">
-  <div class="flex items-center gap-3">
-    <input type="text" id="filter-search" placeholder="搜索代码/名称/日期/市场..."
-           oninput="debounceSearch()" class="text-sm w-48 px-2 py-1 border rounded">
-    <select id="filter-label" onchange="applyFilter()" class="text-sm">
-      <option value="">全部标注</option>
-      <option value="unlabeled">未标注</option>
-      <option value="labeled">已标注</option>
-    </select>
-    <select id="filter-market" onchange="applyFilter()" class="text-sm">
-      <option value="">全部市场</option>
-      <option value="cn">A股</option>
-      <option value="hk">港股</option>
-      <option value="us">美股</option>
-    </select>
-    <span class="text-gray-300">|</span>
-    <select id="filter-dl" onchange="applyFilter()" class="text-sm w-20">
-      <option value="">DL</option>
-      <option value="S">≥S</option>
-    </select>
-    <select id="filter-pt" onchange="applyFilter()" class="text-sm w-20">
-      <option value="">PT</option>
-      <option value="S">≥S</option>
-      <option value="A">≥A</option>
-      <option value="B">≥B</option>
-    </select>
-    <select id="filter-lk" onchange="applyFilter()" class="text-sm w-20">
-      <option value="">LK</option>
-      <option value="S">≥S</option>
-      <option value="A">≥A</option>
-      <option value="B">≥B</option>
-    </select>
-    <select id="filter-sf" onchange="applyFilter()" class="text-sm w-20">
-      <option value="">SF</option>
-      <option value="1st">1st</option>
-      <option value="2nd">≤2nd</option>
-    </select>
-    <select id="filter-ty" onchange="applyFilter()" class="text-sm w-20">
-      <option value="">TY</option>
-      <option value="S">≥S</option>
-      <option value="A">≥A</option>
-      <option value="B">≥B</option>
-    </select>
-    <select id="filter-dn" onchange="applyFilter()" class="text-sm w-20">
-      <option value="">DN</option>
-      <option value="S">≥S</option>
-      <option value="A">≥A</option>
-      <option value="B">≥B</option>
-    </select>
-  </div>
-  <div class="flex items-center gap-2">
-    <a id="export-link" href="/api/export" class="btn btn-ghost btn-sm" download>导出CSV</a>
+<div class="flex flex-wrap items-center gap-3 mb-4">
+  {% if sample_usage != 'test' %}
+  <label class="text-sm" title="只显示还没有保存人工评级或复核说明的样本">
+    <input type="checkbox" id="filter-human-unlabeled" onchange="applyFilter()">
+    人工未标注
+  </label>
+  {% endif %}
+  <div id="tag-chips" class="flex flex-wrap items-center gap-2">
+    <span class="tag tag-S cursor-pointer" onclick="filterByTag('')">全部</span>
   </div>
 </div>
 
+<div class="list-filters"><input type="text" id="filter-search" aria-label="搜索代码或名称" placeholder="搜索代码或名称" oninput="debounceSearch()"><label>{{ '标注内容' if sample_usage == 'test' else 'AI 标注内容' }} <select id="filter-label" onchange="applyFilter()"><option value="">全部标注</option><option value="unlabeled">未标注</option><option value="labeled">已标注</option></select></label><label>市场 <select id="filter-market" onchange="applyFilter()"><option value="">全部</option><option value="cn">A股</option><option value="hk">港股</option><option value="us">美股</option></select></label><label>评分 <select id="filter-rating-source" aria-label="评分筛选来源" onchange="applyFilter()"><option value="human">{{ '按标注' if sample_usage == 'test' else '按 AI 标注' }}</option><option value="system">按系统标注</option></select></label>{% for dim in ['dl','pt','lk','sf','ty','dn'] %}
+    <select id="filter-{{ dim }}" aria-label="{{ dim|upper }}评级" onchange="applyFilter()" class="text-sm w-20">
+      <option value="">{{ dim|upper }}</option>
+      {% for value, label in ([('1st','1st'),('2nd','≤2nd'),('3rd','3rd')] if dim == 'sf' else [('S','≥S'),('A','≥A'),('B','≥B'),('C','C')]) %}
+      <option value="{{ value }}">{{ label }}</option>
+      {% endfor %}
+      {% for status in ['不适用','未形成','证据不足','待定'] %}<option>{{ status }}</option>{% endfor %}
+    </select>
+    {% endfor %}
+<button class="btn btn-ghost" onclick="resetListFilters()">重置</button></div>
+<div class="flex flex-wrap items-center gap-3 mb-4">
+  <label id="exclude-current-tag-control" class="text-sm" hidden>
+    <input type="checkbox" id="exclude-current-tag" onchange="setTagExclusion(this.checked)">
+    排除当前标签
+  </label>
+  <div id="active-filter-summary" class="list-muted" role="status" aria-live="polite" style="line-height:1.8"></div>
+</div>
 <!-- 批量操作栏 -->
-<div id="batch-bar" class="hidden fixed bottom-6 left-1/2 transform -translate-x-1/2 bg-white shadow-lg rounded-lg px-6 py-3 flex items-center gap-3 border">
+<div id="batch-bar" class="hidden list-bulk flex">
   <span class="text-sm text-gray-600 mr-2">已选择 <b id="batch-count">0</b> 只股票</span>
   <button class="btn btn-primary btn-sm" onclick="openBatchTagModal()">修改标签</button>
-  <button class="btn btn-primary btn-sm" onclick="batchEditDate()">修改日期</button>
+
   <button class="btn btn-ghost btn-sm" onclick="batchReanalyze()">重新分析</button>
   <button class="btn btn-danger btn-sm" onclick="batchRemove()">批量移除</button>
   <button class="btn btn-ghost btn-sm" onclick="selectAll()">全选</button>
-  <button class="btn btn-ghost btn-sm text-gray-500" onclick="clearSelection()">取消</button>
+  <button class="btn btn-ghost btn-sm text-gray-500" onclick="clearSelection()">取消选择</button>
 </div>
 
 <!-- 分析进度条 -->
@@ -94,50 +88,22 @@
   </div>
 </div>
 
-<!-- 股票表格 -->
-<div class="bg-white rounded-lg shadow-sm border overflow-x-auto">
-  <table class="w-full text-sm">
-    <thead class="bg-gray-50 border-b">
-      <tr>
-        <th class="px-2 py-3 text-center w-8"><input type="checkbox" id="check-all" onchange="toggleAll(this.checked)"></th>
-        <th class="px-4 py-3 text-left font-medium text-gray-500 cursor-pointer select-none" onclick="toggleSort('symbol')">代码 <span id="sort-icon-symbol" class="text-xs"></span></th>
-        <th class="px-4 py-3 text-left font-medium text-gray-500 cursor-pointer select-none" style="width:120px;max-width:120px" onclick="toggleSort('symbol_name')">名称 <span id="sort-icon-symbol_name" class="text-xs"></span></th>
-        <th class="px-3 py-3 text-center font-medium text-gray-500">市场</th>
-        <th class="px-3 py-3 text-left font-medium text-gray-500">标签</th>
-        <th class="px-3 py-3 text-center font-medium text-gray-500">截止日期</th>
-        <th class="px-3 py-3 text-center font-medium text-gray-500">DL</th>
-        <th class="px-3 py-3 text-center font-medium text-gray-500">PT</th>
-        <th class="px-3 py-3 text-center font-medium text-gray-500">LK</th>
-        <th class="px-3 py-3 text-center font-medium text-gray-500">SF</th>
-        <th class="px-3 py-3 text-center font-medium text-gray-500">TY</th>
-        <th class="px-3 py-3 text-center font-medium text-gray-500">DN</th>
-        <th class="px-3 py-3 text-center font-medium text-gray-500">仓位</th>
-        <th class="px-3 py-3 text-center font-medium text-gray-500">标注</th>
-        <th class="px-3 py-3 text-center font-medium text-gray-500 cursor-pointer select-none" onclick="toggleSort('kline_end_time')">数据时间 <span id="sort-icon-kline_end_time" class="text-xs"></span></th>
-        <th class="px-2 py-3 text-center font-medium text-gray-500">操作</th>
-      </tr>
-    </thead>
-    <tbody id="stock-tbody">
-      <tr><td colspan="16" class="text-center py-8 text-gray-400">加载中...</td></tr>
-    </tbody>
-  </table>
+<div class="list-table-card"><div class="list-table-scroll"><table class="list-table"><thead><tr><th class="select-cell"><input {% if sample_usage == "test" %}hidden disabled{% endif %} type="checkbox" id="check-all" aria-label="选择本页全部" onchange="toggleAll(this.checked)"></th><th>股票</th><th>标签</th><th>行情时间 <span class="list-help" title="GT样本最后一根K线的实际时间。&#10;重新分析固定在此时点，不使用之后的行情。&#10;同一股票可按不同行情时间保存多个样本。" aria-label="行情时间说明">?</span></th><th class="judgment-heading">系统标注 <span class="list-help" title="系统在此样本行情时点的独立判断，不会被人工标注覆盖。&#10;DL：独立结构；PT：平台/颈线关键位；LK：轮廓质量；SF：释放阶段；TY：统一区间；DN：动能确认。&#10;S/A/B/C为质量等级，SF为1st/2nd/3rd；待定不等于满足条件。&#10;列表仅展示六维评价，结论和理由见详情。" aria-label="系统标注说明">?</span></th><th class="judgment-heading">{{ '标注' if sample_usage == 'test' else 'AI 标注 / 参考标注' }} <span class="list-help" title="已保存的六维标注。未填的维度显示—，详细理由见详情。" aria-label="标注说明">?</span></th>{% if sample_usage != 'test' %}<th class="judgment-heading">人工标注 <span class="list-help" title="当前保存的人工复核评级及状态。未填的维度显示—，复核说明见详情。" aria-label="人工标注说明">?</span></th>{% else %}<th class="review-status-heading">标注状态 <span class="list-help" tabindex="0" title="已标注表示已有封存标注。" aria-label="标注状态说明">?</span></th>{% endif %}<th>操作</th></tr></thead><tbody id="stock-tbody"><tr><td colspan="8" class="list-empty">加载中...</td></tr></tbody></table></div>
   <!-- 分页控件 -->
-  <div id="pagination-bar" class="hidden flex items-center justify-between px-4 py-3 border-t">
-    <div class="flex items-center gap-2 text-sm text-gray-500">
+  <div id="pagination-bar" class="hidden list-pagination">
+    <div class="list-pagination-left">
       <span>每页</span>
       <select id="page-size-select" onchange="changePageSize(this.value)" class="text-sm border rounded px-1 py-0.5">
-        <option value="10">10</option>
         <option value="20" selected>20</option>
         <option value="50">50</option>
         <option value="100">100</option>
-        <option value="500">500</option>
-        <option value="all">全部</option>
+
       </select>
       <span>条</span>
       <span class="ml-2" id="stock-pagination-info"></span>
       <span class="ml-3 text-gray-600" id="stock-count"></span>
     </div>
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center gap-2">
       <button class="btn btn-ghost btn-sm" id="prev-page-btn" onclick="changePage(-1)">上一页</button>
       <span class="text-sm text-gray-600" id="page-indicator">1/1</span>
       <button class="btn btn-ghost btn-sm" id="next-page-btn" onclick="changePage(1)">下一页</button>
@@ -146,19 +112,20 @@
 </div>
 
 <!-- 导入弹窗 -->
-<div id="import-modal" class="fixed inset-0 bg-black bg-opacity-40 hidden items-center justify-center z-50" style="display:none">
-  <div class="bg-white rounded-xl shadow-xl p-6 w-full max-w-lg mx-4">
-    <h2 class="text-lg font-bold mb-4">导入股票</h2>
+<dialog id="import-modal" class="shared-tag-dialog" aria-label="添加GT样本">
+  <div>
+    <h2 class="text-xl font-bold mb-4">添加GT样本</h2>
+    {% if sample_usage == "test" %}<p class="mb-4 text-sm text-gray-600">新样本会加入普通 GT 库。</p>{% endif %}
     <div class="mb-4">
       <label class="block text-sm font-medium text-gray-600 mb-1">股票代码（每行一个，或用逗号/空格分隔）</label>
       <textarea id="import-symbols" rows="6" class="w-full font-mono" placeholder="603817&#10;600802&#10;02610&#10;HIMS"></textarea>
     </div>
     <div class="mb-4">
-      <label class="block text-sm font-medium text-gray-600 mb-1">截止日期（必填，YYYY-MM-DD）</label>
-      <input type="text" id="import-end-date" class="w-full" placeholder="YYYY-MM-DD" required>
+      <label class="block text-sm font-medium text-gray-600 mb-1">选取历史行情（日期或时间，交易所当地时间）</label>
+      <input type="text" id="import-end-date" class="w-full" placeholder="YYYY-MM-DD 或 YYYY-MM-DD HH:MM" required>
     </div>
     <div class="mb-4">
-      <label class="block text-sm font-medium text-gray-600 mb-1">标签（可选，用逗号分隔，不存在的自动创建）</label>
+      <label class="block text-sm font-medium text-gray-600 mb-1">标签（可选）</label>
       <input type="text" id="import-tags" class="w-full" placeholder="如：3月扫描, 强势股">
     </div>
     <div class="flex justify-end gap-3">
@@ -167,24 +134,10 @@
       <button class="btn btn-success" id="btn-import-analyze" onclick="doImport(true)">导入并分析</button>
     </div>
   </div>
-</div>
+</dialog>
 
-<!-- 标签管理弹窗 -->
-<div id="tag-modal" class="fixed inset-0 bg-black bg-opacity-40 hidden items-center justify-center z-50" style="display:none">
-  <div class="bg-white rounded-xl shadow-xl p-6 w-full max-w-lg mx-4">
-    <h2 class="text-lg font-bold mb-4">标签管理</h2>
-    <div class="mb-4">
-      <div class="flex gap-2 mb-3">
-        <input type="text" id="new-tag-name" class="flex-1" placeholder="新标签名称">
-        <button class="btn btn-primary btn-sm" onclick="createTag()">创建</button>
-      </div>
-      <div id="tag-list" class="space-y-2 max-h-64 overflow-y-auto"></div>
-    </div>
-    <div class="flex justify-end">
-      <button class="btn btn-ghost" onclick="closeTagModal()">关闭</button>
-    </div>
-  </div>
-</div>
+<dialog id="annotation-edit-dialog" class="shared-tag-dialog" aria-labelledby="annotation-edit-title"><h2 id="annotation-edit-title" class="text-xl font-bold">编辑标注</h2><p id="annotation-edit-summary" class="text-sm text-gray-500 mt-2"></p><form onsubmit="event.preventDefault();withBusy(document.getElementById('save-annotation-tags'),saveAnnotationTags,'保存中…')"><label for="annotation-edit-tags" class="block mt-4">标签</label><input id="annotation-edit-tags" class="w-full mt-2"><div class="flex justify-end gap-2 mt-5"><button type="button" class="btn btn-ghost" onclick="document.getElementById('annotation-edit-dialog').close()">取消</button><button id="save-annotation-tags" class="btn btn-primary">保存</button></div></form></dialog>
+{% include 'tag_manager.html' %}
 
 <!-- 批量修改标签弹窗 -->
 <div id="batch-tag-modal" class="fixed inset-0 bg-black bg-opacity-40 hidden items-center justify-center z-50" style="display:none">
@@ -201,10 +154,10 @@
     <div class="mb-4">
       <label class="block text-sm font-medium text-gray-600 mb-2">模式</label>
       <div class="flex gap-4">
-        <label class="flex items-center gap-2 text-sm">
+        <label class="flex flex-wrap items-center gap-2 text-sm">
           <input type="radio" name="batch-tag-mode" value="replace" checked> 替换（清除原有标签）
         </label>
-        <label class="flex items-center gap-2 text-sm">
+        <label class="flex flex-wrap items-center gap-2 text-sm">
           <input type="radio" name="batch-tag-mode" value="add"> 追加（保留原有标签）
         </label>
       </div>
@@ -215,17 +168,32 @@
     </div>
   </div>
 </div>
+</div>
 {% endblock %}
 
 {% block scripts %}
+{% include 'tag_filter_scripts.html' %}
+{% include 'library_record_actions.html' %}
 <script>
+const importTagPicker=new TagPicker('import-tags'),annotationEditTagPicker=new TagPicker('annotation-edit-tags');
+let editingAnnotationId=null;
 let allStocks = [];
 let allTags = [];
-let currentTag = '';  // 当前选中的 tag name
+const isTestList = {{ (sample_usage == 'test')|tojson }};
+const testSetUrl = '/annotations/test-set';
+const filterStorage = isTestList ? 'gtTestFilters' : 'stockFilter';
+let currentTag = '';
+let excludeCurrentTag = false;
+const filterFields = [
+  ['label_status', 'label'], ['market', 'market'], ['search', 'search'],
+  ['rating_source', 'rating-source'], ...['dl','pt','lk','sf','ty','dn'].map(dim => [dim, dim]),
+];
+const humanUnlabeled = document.getElementById('filter-human-unlabeled');
 let selectedIds = new Set();  // 批量选中的 stock id
-let sortField = '';   // 当前排序字段: symbol, symbol_name, updated_at
-let sortDir = '';     // asc / desc
+const sortField = 'kline_end_time';   // Global cutoff order is applied by the API before pagination
+const sortDir = 'desc';     // asc / desc
 let _searchTimer = null;  // 搜索防抖定时器
+let _stockRequestSequence = 0;
 let currentPage = 1;
 let totalPages = 1;
 let totalCount = 0;
@@ -249,113 +217,160 @@ async function init() {
     sel.insertBefore(opt, sel.querySelector('option[value="all"]'));
     sel.value = pageSize;
   }
+  // Explicit entry links can clear this origin's saved filters before searching.
+  const entry = new URLSearchParams(window.location.search);
+  if (entry.get('reset_filters') === '1') sessionStorage.removeItem(filterStorage);
   // 恢复筛选状态
-  const saved = sessionStorage.getItem('stockFilter');
+  const saved = sessionStorage.getItem(filterStorage);
   if (saved) {
     try {
       const f = JSON.parse(saved);
-      if (f.tag) currentTag = f.tag;
-      if (f.label_status) document.getElementById('filter-label').value = f.label_status;
-      if (f.market) document.getElementById('filter-market').value = f.market;
-      if (f.search) document.getElementById('filter-search').value = f.search;
-      if (f.dl) document.getElementById('filter-dl').value = f.dl;
-      if (f.pt) document.getElementById('filter-pt').value = f.pt;
-      if (f.lk) document.getElementById('filter-lk').value = f.lk;
-      if (f.sf) document.getElementById('filter-sf').value = f.sf;
-      if (f.ty) document.getElementById('filter-ty').value = f.ty;
-      if (f.dn) document.getElementById('filter-dn').value = f.dn;
+      if (Number.isInteger(f.page) && f.page > 0) currentPage = f.page;
+      currentTag = f.exclude_tag || f.tag || '';
+      excludeCurrentTag = Boolean(f.exclude_tag);
+      restoreFilterInputs(f);
     } catch(e) {}
   }
-  await Promise.all([loadTags(), loadStocks()]);
-  pollProgress();
+  if (entry.has('tag') || entry.has('exclude_tag')) {
+    currentTag = entry.get('exclude_tag') || entry.get('tag') || '';
+    excludeCurrentTag = Boolean(entry.get('exclude_tag'));
+    if (reviewOutcomeTags.includes(currentTag)) document.getElementById('filter-rating-source').value = 'human';
+  }
+  const entryKeys = ['reset_filters', 'tag', 'exclude_tag', ...filterFields.map(([key]) => key)];
+  if (humanUnlabeled) entryKeys.push('human_unlabeled', 'human_below_standard');
+  if (entryKeys.some(key => entry.has(key))) {
+    currentPage = 1;
+    restoreFilterInputs(Object.fromEntries(entry));
+    for (const key of entryKeys) entry.delete(key);
+    history.replaceState(null, '', window.location.pathname + (entry.size ? '?' + entry.toString() : '') + window.location.hash);
+  }
+  if (currentTag === '开发集') currentTag = '训练集';
+  if (isTestList) {
+    currentTag = '测试集';
+    excludeCurrentTag = false;
+  }
+  await loadTags();
+  if (!isTestList && !excludeCurrentTag && currentTag && currentTag !== '测试集' && !allTags.some(tag => tag.name === currentTag && tag.stock_count > 0)) {
+    currentTag = '';
+    currentPage = 1;
+    document.getElementById('filter-rating-source').value = 'human';
+    saveFilter();
+    renderTagChips();
+  }
+  await loadStocks();
+  if (!isTestList) pollProgress();
+}
+
+function restoreFilterInputs(filters) {
+  const humanFilter = filters.human_unlabeled ?? filters.human_below_standard;
+  if (humanUnlabeled && humanFilter !== undefined) {
+    humanUnlabeled.checked = humanFilter === 'true';
+  }
+  for (const [key, id] of filterFields) {
+    if (key === 'rating_source' && !['human', 'system'].includes(filters[key])) continue;
+    if (filters[key] !== undefined) document.getElementById('filter-' + id).value = filters[key];
+  }
 }
 
 // ─── 标签 ───
 async function loadTags() {
   try {
-    allTags = await api('/api/tags');
+    allTags = await api('/api/tags?include_reviews=true&include_test=true');
     renderTagChips();
   } catch(e) {}
 }
 
+const reviewOutcomeTags = ['近日有机会', '近1周有机会', '近2周有机会', '近两周没机会'];
+
 function renderTagChips() {
-  const c = document.getElementById('tag-chips');
-  let html = '<span class="tag cursor-pointer ' + (!currentTag ? 'tag-S' : 'bg-gray-100 text-gray-600') +
-    '" onclick="filterByTag(\'\')">全部</span>';
-  allTags.forEach(t => {
-    const active = currentTag === t.name;
-    html += '<span class="tag cursor-pointer ' + (active ? 'tag-S' : 'bg-gray-100 text-gray-600') +
-      '" onclick="filterByTag(\'' + t.name.replace(/'/g, "\\'") + '\')">' +
-      t.name + ' <span class="text-xs opacity-60">(' + t.stock_count + ')</span></span>';
-  });
-  c.innerHTML = html;
+  const splitNames = ['训练集', '验证集'];
+  const filterTags = [...reviewOutcomeTags, '机会分档难例'];
+  const qualityTags = filterTags.map(name => allTags.find(tag => tag.name === name)).filter(Boolean);
+  const splitTags = splitNames.map(name => ({name, stock_count:0, ...allTags.find(t => t.name === name), always:true}));
+  const testTag = {name:'测试集', always:true};
+  {% if total is defined and sample_usage == 'test' %}testTag.stock_count = {{ total|int }};
+  {% elif gt_test_count is defined %}testTag.stock_count = {{ gt_test_count|int }};{% endif %}
+  const shown = new Set([...splitNames, testTag.name, ...filterTags]);
+  const additionalTags = allTags.filter(tag =>
+    (tag.stock_count > 0 || tag.name === currentTag) && !shown.has(tag.name));
+  if (excludeCurrentTag && !shown.has(currentTag) && !additionalTags.some(tag => tag.name === currentTag)) {
+    additionalTags.push({name:currentTag, stock_count:0});
+  }
+  renderLibraryTagFilter(document.getElementById('tag-chips'), [...splitTags, testTag, ...additionalTags, ...qualityTags], currentTag, filterByTag);
 }
 
 function filterByTag(name) {
   currentTag = name;
+  excludeCurrentTag = false;
+  if (reviewOutcomeTags.includes(name)) document.getElementById('filter-rating-source').value = 'human';
   currentPage = 1;
   renderTagChips();
   loadStocks();
   saveFilter();
 }
 
-// ─── 股票列表 ───
-async function loadStocks() {
-  try {
-    let url = '/api/stocks';
-    const params = [];
-    params.push('page=' + currentPage);
-    params.push('page_size=' + (pageSize === 'all' ? 10000 : pageSize));
-    if (currentTag) params.push('tag=' + encodeURIComponent(currentTag));
-    const fl = document.getElementById('filter-label').value;
-    if (fl) params.push('label_status=' + fl);
-    const fm = document.getElementById('filter-market').value;
-    if (fm) params.push('market=' + fm);
-    const fs = document.getElementById('filter-search').value.trim();
-    if (fs) params.push('search=' + encodeURIComponent(fs));
-    ['dl','pt','lk','sf','ty','dn'].forEach(dim => {
-      const v = document.getElementById('filter-' + dim).value;
-      if (v) params.push(dim + '=' + encodeURIComponent(v));
-    });
-    url += '?' + params.join('&');
-    // 添加时间戳防止缓存
-    url += '&_t=' + Date.now();
+function setTagExclusion(enabled) {
+  if (!currentTag) return;
+  excludeCurrentTag = enabled;
+  applyFilter();
+}
 
-    const data = await api(url);
+// ─── 股票列表 ───
+function currentFilterParams() {
+  const params = new URLSearchParams({include_test:'true'});
+  if (currentTag) params.set(excludeCurrentTag ? 'exclude_tag' : 'tag', currentTag);
+  if (humanUnlabeled?.checked) params.set('human_unlabeled', 'true');
+  for (const [key, id] of filterFields) {
+    const value = document.getElementById('filter-' + id).value.trim();
+    if (value) params.set(key, value);
+  }
+  return params;
+}
+
+{% if sample_usage == 'test' %}{% include 'gt_test_list_scripts.html' %}{% endif %}
+
+async function loadStocks() {
+  saveFilter();
+  const sequence = ++_stockRequestSequence;
+  renderActiveFilters();
+  const filters = currentFilterParams();
+  if (!isTestList) document.getElementById('export-link').href = '/api/export' + (filters.size ? '?' + filters.toString() : '');
+  try {
+    const params = new URLSearchParams(filters);
+    params.set('page', currentPage);
+    params.set('page_size', pageSize === 'all' ? 10000 : pageSize);
+    params.set('sort_field', sortField);
+    params.set('sort_order', sortDir);
+    params.set('_t', Date.now());
+    const url = '/api/stocks?' + params.toString();
+
+    const data = isTestList ? filteredTestPage(params) : await api(url);
+    if (sequence !== _stockRequestSequence) return;
     allStocks = data.items;
     totalCount = data.total;
     totalPages = data.total_pages || 1;
     currentPage = data.page;
+    saveFilter();
     renderStocks(allStocks);
     updatePagination();
-
-    // 更新导出链接
-    const exportParams = [];
-    const activeTag = allTags.find(t => t.name === currentTag);
-    if (activeTag) exportParams.push('tag_id=' + activeTag.id);
-    document.getElementById('export-link').href = '/api/export' +
-      (exportParams.length ? '?' + exportParams.join('&') : '');
 
     // 如果有未完成的，轮询
     if (allStocks.some(s => s.status === 'pending' || s.status === 'analyzing')) {
       setTimeout(loadStocks, 3000);
     }
   } catch(e) {
+    if (sequence !== _stockRequestSequence) return;
     document.getElementById('stock-tbody').innerHTML =
-      '<tr><td colspan="16" class="text-center py-8 text-red-500">加载失败: ' + e.message + '</td></tr>';
+      '<tr><td colspan="8" class="text-center py-8 text-red-500">加载失败: ' + escapeHtml(e.message) + '</td></tr>';
   }
 }
 
 function updatePagination() {
   const pbar = document.getElementById('pagination-bar');
-  if (totalCount === 0) {
-    pbar.classList.add('hidden');
-    return;
-  }
   pbar.classList.remove('hidden');
   document.getElementById('page-indicator').textContent = currentPage + '/' + totalPages;
   const numericSize = (pageSize === 'all') ? totalCount : pageSize;
-  const start = (currentPage - 1) * numericSize + 1;
+  const start = totalCount ? (currentPage - 1) * numericSize + 1 : 0;
   const end = Math.min(currentPage * numericSize, totalCount);
   document.getElementById('stock-pagination-info').textContent = '共 ' + totalCount + ' 条，当前 ' + start + '-' + end;
   document.getElementById('prev-page-btn').disabled = currentPage <= 1;
@@ -380,11 +395,6 @@ function changePageSize(val) {
   loadStocks();
 }
 
-function positionTag(pos) {
-  if (!pos) return '<span class="tag tag-none">-</span>';
-  const m = {'1R':'tag-S','0.5R':'tag-B','等待':'tag-pending','不做':'tag-C'};
-  return '<span class="tag ' + (m[pos]||'tag-none') + '">' + pos + '</span>';
-}
 
 function formatTime(iso) {
   if (!iso) return '-';
@@ -404,113 +414,103 @@ function statusBadge(s) {
   return m[s] || '';
 }
 
-function labelBadge(s) {
-  // 分析中/待分析/错误 → 显示分析状态；已完成 → 显示标注状态
-  if (s.status === 'pending') return '⏳';
-  if (s.status === 'analyzing') return '🔄';
-  if (s.status === 'error') return '❌';
-  return s.label_status === 'labeled' ? '✅' : '⬜';
+
+function renderJudgment(result, emptyLabel = '未标注') {
+  if (!result) return '<span class="judgment-empty">' + emptyLabel + '</span>';
+  const dimensions = ['dl','pt','lk','sf','ty','dn'];
+  const verdict = result.position_size ? '<div class="list-muted">' + escapeHtml(result.position_size) + '</div>' : '';
+  return '<div class="list-grades">' + dimensions.map(dim => {
+    const value = result[dim + '_grade'];
+    return '<span class="list-grade">' + dim.toUpperCase() + (value ? gradeTag(value) : '<span class="tag tag-none">—</span>') + '</span>';
+  }).join('') + '</div>' + verdict;
+}
+
+function annotationStatus(stock) {
+  if (isTestList) return stock.label_status === 'labeled' ? '已标注' : '未标注';
+  if (stock.review_status === 'doubtful') return '<span class="tag tag-C">结果存疑</span>';
+  if (stock.review_status === 'accurate') return '<span class="tag tag-S">结果准确</span>';
+  return '<span class="tag tag-pending">未标注</span>';
 }
 
 function renderStocks(stocks) {
   const tbody = document.getElementById('stock-tbody');
   if (stocks.length === 0) {
-    tbody.innerHTML = '<tr><td colspan="16" class="text-center py-8 text-gray-400">无匹配数据</td></tr>';
+    tbody.innerHTML = '<tr><td colspan="8" class="text-center py-8 text-gray-400">无匹配数据。请检查上方同时生效的筛选条件。<div><button class="btn btn-ghost btn-sm" onclick="resetListFilters(true)">清除其他筛选，保留搜索</button></div></td></tr>';
     document.getElementById('stock-count').textContent = '';
     return;
   }
 
-  // 排序
-  let sorted = [...stocks];
-  if (sortField && sortDir) {
-    sorted.sort((a, b) => {
-      let va = (a[sortField] || '');
-      let vb = (b[sortField] || '');
-      if (typeof va === 'string') va = va.toLowerCase();
-      if (typeof vb === 'string') vb = vb.toLowerCase();
-      if (va < vb) return sortDir === 'asc' ? -1 : 1;
-      if (va > vb) return sortDir === 'asc' ? 1 : -1;
-      return 0;
-    });
-  }
+  // The API sorts the full dataset before pagination, including date-only exchange closes.
+  const sorted = stocks;
 
   const labeled = stocks.filter(s => s.label_status === 'labeled').length;
   document.getElementById('stock-count').textContent =
-    '| 本页已标注 ' + labeled + '/' + stocks.length;
+    (isTestList ? '| 本页有标注内容 ' : '| 本页有 AI 标注 ') + labeled + '/' + stocks.length;
 
   tbody.innerHTML = sorted.map(s => {
-    const labelIcon = s.label_status === 'labeled' ? '✅' : '⬜';
     const rowBg = s.status === 'error' ? ' bg-red-50' : '';
     const checked = selectedIds.has(s.id) ? ' checked' : '';
-    const tagsHtml = (s.tags || []).map(t =>
-      '<span class="inline-block bg-gray-100 text-gray-600 text-xs px-1.5 py-0.5 rounded mr-1">' + t + '</span>'
-    ).join('');
-
-    return '<tr class="border-b hover:bg-blue-50 cursor-pointer' + rowBg + '">' +
-      '<td class="px-2 py-3 text-center" onclick="event.stopPropagation()"><input type="checkbox" data-id="' + s.id + '"' + checked + ' onchange="toggleSelect(\'' + s.id + '\', this.checked)"></td>' +
-      '<td class="px-4 py-3 font-mono font-semibold" onclick="goDetail(\'' + s.id + '\')">' + s.symbol + '</td>' +
-      '<td class="px-4 py-3 text-gray-600" style="max-width:120px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap" title="' + (s.symbol_name || '') + '" onclick="goDetail(\'' + s.id + '\')">' + (s.symbol_name || '') + '</td>' +
-      '<td class="px-3 py-3 text-center" onclick="goDetail(\'' + s.id + '\')">' + marketTag(s.market) + '</td>' +
-      '<td class="px-3 py-3" onclick="goDetail(\'' + s.id + '\')">' + tagsHtml + '</td>' +
-      '<td class="px-3 py-3 text-center text-xs text-gray-500" onclick="goDetail(\'' + s.id + '\')">' + (s.end_date || '') + '</td>' +
-      '<td class="px-3 py-3 text-center" onclick="goDetail(\'' + s.id + '\')">' + gradeTag(s.dl_grade) + '</td>' +
-      '<td class="px-3 py-3 text-center" onclick="goDetail(\'' + s.id + '\')">' + gradeTag(s.pt_grade) + '</td>' +
-      '<td class="px-3 py-3 text-center" onclick="goDetail(\'' + s.id + '\')">' + gradeTag(s.lk_grade) + '</td>' +
-      '<td class="px-3 py-3 text-center" onclick="goDetail(\'' + s.id + '\')">' + gradeTag(s.sf_grade) + '</td>' +
-      '<td class="px-3 py-3 text-center" onclick="goDetail(\'' + s.id + '\')">' + gradeTag(s.ty_grade) + '</td>' +
-      '<td class="px-3 py-3 text-center" onclick="goDetail(\'' + s.id + '\')">' + gradeTag(s.dn_grade) + '</td>' +
-      '<td class="px-3 py-3 text-center" onclick="goDetail(\'' + s.id + '\')">' + positionTag(s.position_size) + '</td>' +
-      '<td class="px-3 py-3 text-center" onclick="goDetail(\'' + s.id + '\')">' + labelBadge(s) + '</td>' +
-      '<td class="px-3 py-3 text-center text-xs text-gray-400" onclick="goDetail(\'' + s.id + '\')">' + formatTime(s.kline_end_time) + '</td>' +
-      '<td class="px-2 py-3 text-center" onclick="event.stopPropagation()"><button class="text-gray-400 hover:text-red-500 text-xs" title="移除" onclick="removeStock(\'' + s.id + '\',\'' + s.symbol + '\')">✕</button></td>' +
-    '</tr>';
+    const detailUrl = s.testDetail || '/stocks/' + encodeURIComponent(s.id) + '?from_page=stocks';
+    const displayName = (s.symbol_name||'').trim().toUpperCase() === s.symbol.toUpperCase() ? '名称待补充' : (s.symbol_name||'名称待补充');
+    const tagsHtml = (s.tags || []).map(t=>'<span class="list-tag">'+escapeHtml(t)+'</span>').join('');
+    const state = annotationStatus(s);
+    const selection = isTestList || s.testDetail ? '' : '<input type="checkbox" aria-label="选择 '+escapeHtml(s.symbol)+'" data-id="'+escapeHtml(s.id)+'"'+checked+' onchange="toggleSelect(\''+inlineText(s.id)+'\',this.checked)">';
+    const more = isTestList || s.testDetail ? '' : '<details class="list-more"><summary class="btn btn-ghost btn-sm">更多</summary><div class="more-menu"><button class="btn btn-ghost btn-sm" onclick="openAnnotationEdit(\''+inlineText(s.id)+'\')">编辑标签</button><button class="btn btn-ghost btn-sm" style="color:#dc2626" onclick="removeStock(\''+inlineText(s.id)+'\',\''+inlineText(s.symbol)+'\')">移除样本</button></div></details>';
+    const reviewContent = s.human_review
+      ? renderJudgment(s.human_review) + '<div class="review-status">' + state + '</div>'
+      : state;
+    const reviewCell = isTestList ? '<td>' + state + '</td>' : '<td class="judgment-cell human-review">' + reviewContent + '</td>';
+    return '<tr class="'+rowBg+'"><td class="select-cell">'+selection+'</td><td class="stock-cell"><a class="stock-info" style="display:block" href="'+detailUrl+'"><div class="stock-top"><span class="stock-code">'+escapeHtml(s.symbol)+'</span>'+marketTag(s.market)+'</div><span class="stock-name" title="'+escapeHtml(displayName)+'">'+escapeHtml(displayName)+'</span></a></td><td class="list-tag-cell"><div class="list-tag-group">'+tagsHtml+'</div></td><td class="list-time"><div>行情：'+escapeHtml(s.kline_end_time?listDateTime(s.kline_end_time):'时点待确认')+'</div><div class="list-muted">分析：'+escapeHtml(s.analyzed_at?listDateTime(s.analyzed_at):'未分析')+'</div></td><td class="judgment-cell system-judgment">'+renderJudgment(s.system_judgment, '待分析')+'</td><td class="judgment-cell human-gt">'+renderJudgment(s.human_gt)+'</td>'+reviewCell+'<td><div class="list-row-actions"><a class="btn btn-ghost btn-sm" href="'+detailUrl+'">查看</a>'+more+'</div></td></tr>';
   }).join('');
   updateBatchBar();
 }
 
+function openAnnotationEdit(id){const s=allStocks.find(x=>x.id===id);if(!s)return;editingAnnotationId=id;document.getElementById('annotation-edit-summary').textContent=s.symbol+' '+(s.symbol_name||'')+' · 行情 '+(s.kline_end_time?listDateTime(s.kline_end_time):'等待首次分析');annotationEditTagPicker.set(s.tags);document.getElementById('annotation-edit-dialog').showModal();}
+async function saveAnnotationTags(){try{await api('/api/stocks/'+editingAnnotationId,{method:'PUT',body:JSON.stringify({tags:annotationEditTagPicker.values()})});document.getElementById('annotation-edit-dialog').close();await Promise.all([loadTags(),loadStocks()]);showToast('标注标签已更新');}catch(e){showToast(e.message,'error');}}
+
+function renderActiveFilters(){
+  document.getElementById('exclude-current-tag-control').hidden = !currentTag;
+  document.getElementById('exclude-current-tag').checked = excludeCurrentTag;
+  const active=[];
+  const search=document.getElementById('filter-search').value.trim();
+  if(search)active.push('搜索：'+search);
+  if(currentTag)active.push((excludeCurrentTag?'排除标签：':'标签：')+currentTag);
+  if(humanUnlabeled?.checked)active.push('人工未标注');
+  for(const [id,label] of [['label',isTestList?'标注内容':'AI 标注内容'],['market','市场'],['dl','DL'],['pt','PT'],['lk','LK'],['sf','SF'],['ty','TY'],['dn','DN']]){
+    const select=document.getElementById('filter-'+id);
+    if(select.value)active.push(label+'：'+select.options[select.selectedIndex].text);
+  }
+  if(['dl','pt','lk','sf','ty','dn'].some(id=>document.getElementById('filter-'+id).value))active.push('评分依据：'+document.getElementById('filter-rating-source').selectedOptions[0].text);
+  const other=Boolean(currentTag||humanUnlabeled?.checked||['label','market','dl','pt','lk','sf','ty','dn'].some(id=>document.getElementById('filter-'+id).value));
+  document.getElementById('active-filter-summary').innerHTML=(active.length?'同时生效的筛选：'+active.map(escapeHtml).join(' · '):'当前显示全部样本')+(other?' <button class="btn btn-ghost btn-sm" onclick="resetListFilters(true)">清除其他筛选，保留搜索</button>':'');
+}
+function resetListFilters(keepSearch=false){
+  if(_searchTimer)clearTimeout(_searchTimer);
+  currentTag=isTestList?'测试集':'';
+  excludeCurrentTag=false;
+  if(humanUnlabeled)humanUnlabeled.checked=false;
+  document.getElementById('filter-rating-source').value='human';
+  if(!keepSearch)document.getElementById('filter-search').value='';
+  for(const id of ['label','market','dl','pt','lk','sf','ty','dn'])document.getElementById('filter-'+id).value='';
+  renderTagChips();
+  applyFilter();
+}
 function applyFilter() {
   currentPage = 1;
   saveFilter();
   loadStocks();
 }
 
-function toggleSort(field) {
-  if (sortField === field) {
-    // 同字段循环: asc → desc → 无
-    if (sortDir === 'asc') sortDir = 'desc';
-    else { sortField = ''; sortDir = ''; }
-  } else {
-    sortField = field;
-    sortDir = 'asc';
-  }
-  updateSortIcons();
-  renderStocks(allStocks);
-}
-
-function updateSortIcons() {
-  ['symbol', 'symbol_name', 'kline_end_time'].forEach(f => {
-    const el = document.getElementById('sort-icon-' + f);
-    if (!el) return;
-    if (sortField === f) {
-      el.textContent = sortDir === 'asc' ? '▲' : '▼';
-    } else {
-      el.textContent = '';
-    }
-  });
-}
-
 function saveFilter() {
-  const f = {
-    tag: currentTag,
-    label_status: document.getElementById('filter-label').value,
-    market: document.getElementById('filter-market').value,
-    search: document.getElementById('filter-search').value.trim(),
-  };
-  ['dl','pt','lk','sf','ty','dn'].forEach(dim => {
-    f[dim] = document.getElementById('filter-' + dim).value;
-  });
-  sessionStorage.setItem('stockFilter', JSON.stringify(f));
+  const f = Object.fromEntries(currentFilterParams());
+  f.search = f.search || '';
+  let previous = {};
+  try { previous = JSON.parse(sessionStorage.getItem(filterStorage) || '{}') || {}; } catch(e) {}
+  f.page = previous.search !== undefined && previous.search !== f.search ? 1 : currentPage;
+  try { sessionStorage.setItem(filterStorage, JSON.stringify(f)); } catch(e) {}
 }
+window.addEventListener('pagehide', saveFilter);
+document.addEventListener('click', event => { if (event.target.closest('a[href^="/stocks/"], a[href^="/annotations/test-set/"]')) saveFilter(); }, true);
 
 function goDetail(stockId) {
   saveFilter();
@@ -540,22 +540,23 @@ async function pollProgress() {
 
 // ─── 导入弹窗 ───
 function openImportModal() {
-  document.getElementById('import-modal').style.display = 'flex';
+  importTagPicker.set([]);
+  document.getElementById('import-modal').showModal();
 }
 function closeImportModal() {
-  document.getElementById('import-modal').style.display = 'none';
+  document.getElementById('import-modal').close();
 }
 
 async function doImport(analyze) {
   const raw = document.getElementById('import-symbols').value.trim();
   const endDate = document.getElementById('import-end-date').value.trim();
-  const tagsRaw = document.getElementById('import-tags').value.trim();
+  const tags = importTagPicker.values();
 
   const symbols = raw.split(/[\n,\s\/]+/).map(s => s.trim()).filter(s => s);
   if (symbols.length === 0) { showToast('请输入股票代码', 'error'); return; }
-  if (!endDate) { showToast('标注导入必须指定截止日期', 'error'); return; }
+  if (!endDate) { showToast('请选择历史行情日期', 'error'); return; }
 
-  const tags = tagsRaw ? tagsRaw.split(/[,，]/).map(s => s.trim()).filter(s => s) : null;
+
 
   const btn1 = document.getElementById('btn-import');
   const btn2 = document.getElementById('btn-import-analyze');
@@ -584,7 +585,11 @@ async function doImport(analyze) {
     closeImportModal();
     document.getElementById('import-symbols').value = '';
     document.getElementById('import-end-date').value = '';
-    document.getElementById('import-tags').value = '';
+    importTagPicker.set([]);
+    if (isTestList) {
+      location.assign('/annotations?reset_filters=1');
+      return;
+    }
     await Promise.all([loadTags(), loadStocks()]);
   } catch(e) {
     showToast(e.message, 'error');
@@ -594,72 +599,15 @@ async function doImport(analyze) {
   }
 }
 
-// ─── 标签管理弹窗 ───
-function openTagModal() {
-  document.getElementById('tag-modal').style.display = 'flex';
-  renderTagList();
-}
-function closeTagModal() {
-  document.getElementById('tag-modal').style.display = 'none';
-}
-
-function renderTagList() {
-  const c = document.getElementById('tag-list');
-  if (allTags.length === 0) {
-    c.innerHTML = '<div class="text-gray-400 text-sm">暂无标签</div>';
-    return;
+window.addEventListener('tags-changed', async e => {
+  if (!isTestList && e.detail.oldName && currentTag === e.detail.oldName) {
+    currentTag = e.detail.newName || '';
+    if (!currentTag) excludeCurrentTag = false;
   }
-  c.innerHTML = allTags.map(t =>
-    '<div class="flex items-center justify-between p-2 bg-gray-50 rounded">' +
-      '<div class="flex items-center gap-2">' +
-        '<span class="font-medium">' + t.name + '</span>' +
-        '<span class="text-xs text-gray-400">' + t.stock_count + ' 只股票</span>' +
-      '</div>' +
-      '<div class="flex items-center gap-1">' +
-        '<button class="btn btn-ghost btn-sm text-xs" onclick="analyzeByTag(\'' + t.name.replace(/'/g, "\\'") + '\')">分析</button>' +
-        '<button class="btn btn-ghost btn-sm text-xs" onclick="renameTag(\'' + t.id + '\',\'' + t.name.replace(/'/g, "\\'") + '\')">重命名</button>' +
-        '<button class="btn btn-ghost btn-sm text-xs" style="color:#ef4444" onclick="deleteTag(\'' + t.id + '\')">删除</button>' +
-      '</div>' +
-    '</div>'
-  ).join('');
-}
-
-async function createTag() {
-  const name = document.getElementById('new-tag-name').value.trim();
-  if (!name) { showToast('请输入标签名', 'error'); return; }
-  try {
-    await api('/api/tags', { method: 'POST', body: JSON.stringify({ name }) });
-    document.getElementById('new-tag-name').value = '';
-    await loadTags();
-    renderTagList();
-    showToast('标签已创建');
-  } catch(e) { showToast(e.message, 'error'); }
-}
-
-async function renameTag(id, oldName) {
-  const name = prompt('重命名标签', oldName);
-  if (!name || name === oldName) return;
-  try {
-    await api('/api/tags/' + id, { method: 'PUT', body: JSON.stringify({ name }) });
-    await loadTags();
-    renderTagList();
-    showToast('已重命名');
-  } catch(e) { showToast(e.message, 'error'); }
-}
-
-async function deleteTag(id) {
-  if (!confirm('确定删除此标签？（不会删除股票）')) return;
-  try {
-    await api('/api/tags/' + id, { method: 'DELETE' });
-    await loadTags();
-    renderTagList();
-    if (currentTag && !allTags.find(t => t.name === currentTag)) {
-      currentTag = '';
-    }
-    loadStocks();
-    showToast('标签已删除');
-  } catch(e) { showToast(e.message, 'error'); }
-}
+  await loadTags();
+  currentPage = 1;
+  loadStocks();
+});
 
 async function analyzeByTag(tagName) {
   try {
@@ -682,7 +630,7 @@ function toggleSelect(id, checked) {
 
 function toggleAll(checked) {
   if (checked) {
-    allStocks.forEach(s => selectedIds.add(s.id));
+    allStocks.filter(s => !s.testDetail).forEach(s => selectedIds.add(s.id));
   } else {
     selectedIds.clear();
   }
@@ -694,7 +642,7 @@ function toggleAll(checked) {
 }
 
 function selectAll() {
-  allStocks.forEach(s => selectedIds.add(s.id));
+  allStocks.filter(s => !s.testDetail).forEach(s => selectedIds.add(s.id));
   document.querySelectorAll('#stock-tbody input[type="checkbox"]').forEach(cb => cb.checked = true);
   document.getElementById('check-all').checked = true;
   updateBatchBar();
@@ -719,8 +667,11 @@ function updateBatchBar() {
   // 更新 check-all 状态
   const checkAll = document.getElementById('check-all');
   if (checkAll) {
-    checkAll.checked = allStocks.length > 0 && selectedIds.size === allStocks.length;
-    checkAll.indeterminate = selectedIds.size > 0 && selectedIds.size < allStocks.length;
+    const selectable=allStocks;
+    const selectedOnPage=selectable.filter(s=>selectedIds.has(s.id)).length;
+    checkAll.disabled = selectable.length === 0;
+    checkAll.checked = selectable.length > 0 && selectedOnPage === selectable.length;
+    checkAll.indeterminate = selectedOnPage > 0 && selectedOnPage < selectable.length;
   }
 }
 
@@ -741,7 +692,7 @@ function closeBatchTagModal() {
 function renderBatchTagOptions() {
   const c = document.getElementById('batch-tag-options');
   // 显示已有标签作为可选 + 已选中的
-  const allNames = allTags.map(t => t.name);
+  const allNames = allTags.filter(t => !t.id.startsWith('review-')).map(t => t.name);
   // 合并自定义添加的
   batchSelectedTags.forEach(t => { if (!allNames.includes(t)) allNames.push(t); });
 
@@ -754,7 +705,7 @@ function renderBatchTagOptions() {
     const cls = active
       ? 'inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium cursor-pointer bg-blue-100 text-blue-700 border border-blue-300'
       : 'inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-medium cursor-pointer bg-gray-100 text-gray-600 border border-gray-200 hover:bg-gray-200';
-    return '<span class="' + cls + '" onclick="toggleBatchTag(\'' + name.replace(/'/g, "\\'") + '\')">' + name + '</span>';
+    return '<span class="' + cls + '" onclick="toggleBatchTag(\'' + inlineText(name) + '\')">' + escapeHtml(name) + '</span>';
   }).join('');
 }
 
@@ -794,23 +745,6 @@ async function doBatchTagUpdate() {
 }
 
 // 批量修改日期
-async function batchEditDate() {
-  if (selectedIds.size === 0) { showToast('请先选择股票', 'error'); return; }
-  const newDate = prompt('批量修改截止日期 (YYYY-MM-DD)');
-  if (newDate === null) return;
-  try {
-    await api('/api/stocks/batch-update', {
-      method: 'POST',
-      body: JSON.stringify({
-        stock_ids: Array.from(selectedIds),
-        end_date: newDate || null
-      })
-    });
-    showToast('日期已批量更新');
-    loadStocks();
-  } catch(e) { showToast(e.message, 'error'); }
-}
-
 // 批量重新分析
 async function batchReanalyze() {
   if (selectedIds.size === 0) { showToast('请先选择股票', 'error'); return; }
@@ -841,14 +775,10 @@ async function batchRemove() {
 
 // 移除单只股票
 async function removeStock(id, symbol) {
-  if (!confirm('确定移除 ' + symbol + '？')) return;
-  try {
-    await api('/api/stocks/' + id, { method: 'DELETE' });
-    showToast(symbol + ' 已移除');
-    await Promise.all([loadTags(), loadStocks()]);
-  } catch(e) { showToast(e.message, 'error'); }
+  await removeLibraryRecord(id,symbol,true,async()=>{selectedIds.delete(id);await Promise.all([loadTags(),loadStocks()]);});
 }
 
 init();
 </script>
+{% include 'tag_manager_scripts.html' %}
 {% endblock %}

@@ -22,7 +22,7 @@ from core.data.fetcher import (
 )
 
 # ─── 分析引擎 ───
-from core.analyzer.scorer import run_full_analysis
+from core.analyzer.scorer import run_full_analysis, validate_analysis_direction
 
 # ─── 数据类型 ───
 from core.types import (
@@ -43,7 +43,7 @@ from core.serializer import scorecard_to_dict, extract_grades
 
 
 def analyze(symbol: str, end_date: str = None, bars: int = 300,
-            config: AnalyzerConfig = None) -> ScoreCard:
+            config: AnalyzerConfig = None, *, direction: str = 'long') -> ScoreCard:
     """
     一站式分析：获取数据 → 六维分析 → 返回 ScoreCard。
 
@@ -52,16 +52,19 @@ def analyze(symbol: str, end_date: str = None, bars: int = 300,
         end_date: 截止日期 YYYY-MM-DD，默认今天
         bars: 获取K线根数，默认 300
         config: 分析器配置，默认使用标准配置
+        direction: 当前完整流程仅支持long；short/未知方向在取行情前拒绝
 
     Returns:
         ScoreCard: 包含六维分析结果、结论、仓位建议的完整评分卡
     """
+    validate_analysis_direction(direction)
     market = detect_market(symbol)
     df = fetch_kline(symbol=symbol, end_date=end_date, bars=bars)
     if df is None or df.empty:
         raise ValueError(f"未能获取到 {symbol} 的有效数据")
     cfg = config or AnalyzerConfig()
-    card = run_full_analysis(df, symbol=symbol, config=cfg, market=market)
+    card = run_full_analysis(df, symbol=symbol, config=cfg, market=market,
+                             direction=direction)
     card.symbol_name = get_stock_name(symbol)
     card.market = market
     return card

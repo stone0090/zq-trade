@@ -13,7 +13,7 @@ matplotlib.use('Agg')  # 无头模式，不弹窗
 
 import matplotlib.pyplot as plt
 import matplotlib.patches as patches
-from matplotlib.font_manager import FontProperties
+from matplotlib.font_manager import FontProperties, fontManager
 from matplotlib.gridspec import GridSpec
 import mplfinance as mpf
 import pandas as pd
@@ -31,9 +31,13 @@ def _setup_font() -> FontProperties:
     candidates = [
         'C:/Windows/Fonts/msyh.ttc',
         'C:/Windows/Fonts/simhei.ttf',
+        '/System/Library/Fonts/PingFang.ttc',
+        '/System/Library/Fonts/STHeiti Medium.ttc',
+        '/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc',
     ]
     for path in candidates:
         if os.path.exists(path):
+            fontManager.addfont(path)
             return FontProperties(fname=path, size=12)
     # fallback
     return FontProperties(size=12)
@@ -44,7 +48,7 @@ _FONT_TITLE = _setup_font()
 _FONT_TITLE._size = 16
 
 # 全局 rcParams 兜底
-matplotlib.rcParams['font.sans-serif'] = ['Microsoft YaHei', 'SimHei', 'sans-serif']
+matplotlib.rcParams['font.sans-serif'] = [_FONT.get_name(), 'DejaVu Sans']
 matplotlib.rcParams['axes.unicode_minus'] = False
 
 
@@ -112,7 +116,7 @@ def generate_chart(df: pd.DataFrame, card: ScoreCard,
 
 # ─── 图表构建 ───
 
-def _build_chart(df: pd.DataFrame, card: ScoreCard) -> plt.Figure:
+def _build_chart(df: pd.DataFrame, card: ScoreCard, *, show_summary: bool = True) -> plt.Figure:
     """构建完整的六维分析图表"""
 
     fig = plt.figure(figsize=(36, 13.3))
@@ -160,7 +164,7 @@ def _build_chart(df: pd.DataFrame, card: ScoreCard) -> plt.Figure:
         _draw_dl(ax_main, card.dl_result, df, lk=card.lk_result)
 
     if card.pt_result and not card.early_terminated:
-        _draw_pt(ax_main, card.pt_result, card.dl_result, market=card.market)
+        _draw_pt(ax_main, card.pt_result, card.dl_result, market=card.market, df=df)
 
     if card.ty_result and card.dl_result and not card.ty_result.pending:
         _draw_ty(ax_main, card.ty_result, card.dl_result, df)
@@ -169,7 +173,8 @@ def _build_chart(df: pd.DataFrame, card: ScoreCard) -> plt.Figure:
         _draw_dn(ax_main, ax_vol, card.dn_result, card.dl_result, df)
 
     # 底部精简结论 (用 fig.text 直接写在图表底部边距)
-    _draw_summary(fig, card)
+    if show_summary:
+        _draw_summary(fig, card)
 
     # 隐藏成交量面板的x轴标签 (与主面板共享)
     plt.setp(ax_main.get_xticklabels(), visible=False)
@@ -231,7 +236,7 @@ _COLORS_PT_RES = '#9B59B6'  # 阻力位紫色
 _COLORS_PT_SUP = '#2980B9'  # 支撑位蓝色
 
 
-def _draw_pt(ax, pt, dl, market='cn'):
+def _draw_pt(ax, pt, dl, market='cn', *, df=None):
     """绘制 PT 上下平台区间: 阻力区间(红) + 支撑区间(蓝) + 触碰点"""
     if not dl or dl.kline_count == 0:
         return
@@ -240,7 +245,7 @@ def _draw_pt(ax, pt, dl, market='cn'):
     end = dl.structure_end_idx
 
     # 绘制阻力区间（上平台）
-    if pt.resistance_price > 0:
+    if pt.resistance_price > 0 and pt.platform_type != 'support':
         _draw_one_platform(ax, start, end,
                            pt.resistance_price,
                            pt.resistance_zone_high,
@@ -249,7 +254,10 @@ def _draw_pt(ax, pt, dl, market='cn'):
                            pt.resistance_score,
                            _COLORS_PT_RES, '阻力')
 
-    # 纯做多模式：不绘制支撑位
+    if pt.platform_type == 'support' and pt.support_price > 0:
+        _draw_one_platform(ax, start, end,
+                           pt.support_price, pt.support_zone_high, pt.support_zone_low,
+                           pt.support_touches, pt.support_score, _COLORS_PT_SUP, '支撑')
 
 
 def _draw_one_platform(ax, start, end, price, zone_high, zone_low,

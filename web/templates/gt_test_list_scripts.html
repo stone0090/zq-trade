@@ -1,0 +1,66 @@
+{% from 'gt_test_six_review_v3.jinja' import reviews %}
+const sealedTestRows = [
+  {% for batch, card in rows %}{% set review = reviews.get(card.id) %}{% set revised = revised_labels.get(card.id) if revised_labels is defined else none %}{
+    id: {{ card.id|tojson }}, symbol: {{ card.symbol|tojson }}, market: {{ card.market|tojson }},
+    kline_end_time: {{ card.cutoff|tojson }}, label_status: 'labeled', tags: ['测试集'{% if not review %}, {{ card.opportunity_group|tojson }}{% endif %}],
+    testDetail: testSetUrl + '/' + encodeURIComponent({{ batch|tojson }}) + '/' + encodeURIComponent({{ card.id|tojson }}),
+    {% if predictions.get(card.id) %}system_judgment: { {% for dim, grade in predictions[card.id].grades.items() %}{{ dim }}_grade: {{ grade|tojson }},{% endfor %} },{% endif %}
+    human_gt: { {% for dim in ['dl','pt','lk','sf','ty','dn'] %}{{ dim }}_grade: {{ (revised.get(dim ~ '_grade') if revised else (review.grades[dim] if review else card.grades.get(dim)))|tojson }},{% endfor %} }
+  },{% endfor %}
+].sort((a,b)=>b.kline_end_time.localeCompare(a.kline_end_time) || a.id.localeCompare(b.id));
+
+function filteredTestRows(params) {
+  const search = (params.get('search') || '').toLowerCase();
+  const market = params.get('market');
+  const grades = {S:['S'], A:['S','A'], B:['S','A','B'], '2nd':['1st','2nd']};
+  return sealedTestRows.filter(row => {
+    if (params.get('label_status') === 'unlabeled' || (market && market !== row.market)) return false;
+    if (![row.symbol, row.market, row.kline_end_time].some(v => v.toLowerCase().includes(search))) return false;
+    return ['dl','pt','lk','sf','ty','dn'].every(dim => {
+      const value = params.get(dim);
+      const source = params.get('rating_source') === 'system' ? row.system_judgment : row.human_gt;
+      return !value || (grades[value] || [value]).includes(source?.[dim+'_grade']);
+    });
+  });
+}
+
+function filteredTestPage(params) {
+  const rows = filteredTestRows(params);
+  const size = Number(params.get('page_size'));
+  const total_pages = Math.max(1, Math.ceil(rows.length / size));
+  const page = Math.min(Number(params.get('page')),total_pages);
+  return {items:rows.slice((page-1)*size,page*size), total:rows.length, total_pages, page};
+}
+
+function exportFilteredTestResults() {
+  const rows = filteredTestRows(currentFilterParams());
+  if (!rows.length) {
+    showToast('当前筛选没有可导出的测试集结果', 'error');
+    return;
+  }
+  const dimensions = ['DL', 'PT', 'LK', 'SF', 'TY', 'DN'];
+  const header = [
+    '股票代码', '市场', '冻结行情时间', '标签',
+    ...dimensions.map(dim => '系统 ' + dim),
+    ...dimensions.map(dim => '标注 ' + dim)
+  ];
+  const values = rows.map(row => [
+    row.symbol, row.market, row.kline_end_time, row.tags.join('、'),
+    ...dimensions.map(dim => row.system_judgment?.[dim.toLowerCase() + '_grade']),
+    ...dimensions.map(dim => row.human_gt?.[dim.toLowerCase() + '_grade'])
+  ]);
+  const csvCell = value => {
+    const text = String(value ?? '');
+    const safe = /^[=+@\-\t\r]/.test(text) ? "'" + text : text;
+    return '"' + safe.replaceAll('"', '""') + '"';
+  };
+  const csv = [header, ...values].map(row => row.map(csvCell).join(',')).join('\r\n');
+  const url = URL.createObjectURL(new Blob(['\uFEFF', csv + '\r\n'], {type:'text/csv;charset=utf-8'}));
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'GT测试集_当前结果.csv';
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

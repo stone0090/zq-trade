@@ -13,6 +13,50 @@ from core.utils.helpers import (
 )
 
 
+def measure_explicit_structure(df: pd.DataFrame, start: int, end: int,
+                               config: AnalyzerConfig = None) -> StructureResult:
+    """Measure a proposed range without detecting/refining its semantic boundary.
+
+    This is a conditional diagnostic, not proof of an independent structure.
+    Bar positions must refer to the unchanged, finite, ordered input frame.
+    Neither the 5% automatic-selection cap nor PT touch locations move them.
+    """
+    config = config or AnalyzerConfig()
+    if (type(start) is not int or type(end) is not int
+            or not 0 <= start <= end < len(df) or end-start+1 < 10):
+        raise ValueError('显式结构范围须为输入内至少10根的整数索引区间')
+    if (not isinstance(df.index, pd.DatetimeIndex) or df.index.hasnans
+            or not df.index.is_monotonic_increasing or not df.index.is_unique):
+        raise ValueError('显式结构要求唯一且递增的原始时间索引，不能清洗后重定位')
+    columns = ['Open', 'High', 'Low', 'Close', 'Volume']
+    values = df[columns].to_numpy(dtype=float)
+    if (not np.isfinite(values).all() or (values[:, :4] <= 0).any()
+            or (values[:, 4] < 0).any()
+            or (values[:, 1] < np.maximum(values[:, 0], values[:, 3])).any()
+            or (values[:, 2] > np.minimum(values[:, 0], values[:, 3])).any()):
+        raise ValueError('显式结构不接受缺失、无穷或无效OHLCV；不能填补或删行后改编号')
+    segment = df.iloc[start:end+1]
+    high = float(np.percentile(segment.High, 95))
+    low = float(np.percentile(segment.Low, 5))
+    mean = float(segment.Close.mean())
+    count = len(segment)
+    result = StructureResult(
+        score=GradeScore.S if count >= config.dl_min_klines else GradeScore.C,
+        passed=count >= config.dl_min_klines, kline_count=count,
+        structure_start_idx=start, structure_end_idx=end,
+        range_high=high, range_low=low, range_pct=round((high-low)/mean*100, 2),
+        structure_slope=round(linear_regression_slope(segment.Close)/mean*100, 4),
+        boundary_selection_policy='explicit-structure-conditional-v1')
+    prior = df.Close.iloc[max(0,start-30):start]
+    if len(prior) >= 5:
+        result.prior_trend_slope = round(linear_regression_slope(prior)/prior.mean()*100, 4)
+    result.reasoning = [
+        f'固定候选索引{start}~{end}，实测{count}根；未自动收窄或由PT反推边界',
+        f'仅在该边界正确的前提下比较根数≥{config.dl_min_klines}；独立结构语义未验证',
+        f'区间价格: {low:.2f} ~ {high:.2f}，振幅 {result.range_pct:.2f}%（测量值，不是选区上限）']
+    return result
+
+
 def analyze_structure(df: pd.DataFrame, config: AnalyzerConfig = None) -> StructureResult:
     """
     DL 独立结构分析。
@@ -191,7 +235,8 @@ def _narrow_if_drifting(df: pd.DataFrame, result: StructureResult,
     """
     如果结构振幅过宽或端点漂移过大，说明包含了趋势段，
     从起点侧逐步收窄，直到振幅/漂移可接受。
-    如果无法满足阈值，退化为最佳收窄（最小振幅且K线数≥90）。
+    若无法满足阈值，保留原有的振幅改善候选策略。
+    选区只使用价格几何；最低根数只在选区之后评级，不能参与候选优先级。
     """
     start = result.structure_start_idx
     end = result.structure_end_idx
@@ -225,14 +270,11 @@ def _narrow_if_drifting(df: pd.DataFrame, result: StructureResult,
     total = end - start + 1
     step = max(1, total // 30)
 
-    # 跟踪最佳收窄位置（最小振幅且K线数≥dl_min_klines）
+    # 跟踪几何候选；不能为了通过最低根数而保留更早行情。
     best_pct = original_pct
     best_start = start
     best_h = result.range_high
     best_l = result.range_low
-
-    # 记录首个满足range/drift但不足dl_min_klines的位置（兜底用）
-    first_valid_narrow = None
 
     for new_start in range(start + step, end - 30, step):
         seg = df.iloc[new_start: end + 1]
@@ -250,38 +292,25 @@ def _narrow_if_drifting(df: pd.DataFrame, result: StructureResult,
         nm = (ns_avg + ne_avg) / 2
         d = abs(ns_avg - ne_avg) / nm * 100 if nm > 0 else 0
 
-        # 跟踪最佳位置（K线数仍满足最低要求）
-        if pct < best_pct and len(seg) >= config.dl_min_klines:
+        # 最小振幅候选与合格根数无关；该候选仍只是工程近似边界。
+        if pct < best_pct:
             best_pct = pct
             best_start = new_start
             best_h = h
             best_l = l
 
         if pct <= config.dl_max_range_pct and d <= config.dl_max_drift_pct:
-            if len(seg) >= config.dl_min_klines:
-                # 优先：满足range/drift且K线数充足
-                _apply_narrow(result, new_start, end, df, h, l, pct,
-                              narrow_reason, original_count)
-                return
-            elif first_valid_narrow is None:
-                # 记录首个满足range/drift的位置（备用）
-                first_valid_narrow = (new_start, h, l, pct)
+            _apply_narrow(result, new_start, end, df, h, l, pct,
+                          narrow_reason, original_count)
+            return
 
-    # 无法满足range/drift + ≥dl_min_klines
-    # 尝试退化方案：振幅大幅改善（≥50%）的最佳≥dl_min_klines位置
+    # 没有完全满足range/drift的候选时，仍只按原几何改善策略选区。
     if best_start != start and best_pct < original_pct * 0.5:
         _apply_narrow(result, best_start, end, df, best_h, best_l, best_pct,
                       narrow_reason, original_count, fallback=True)
         return
 
-    # 兜底：使用首个满足range/drift的位置（即使K线数不足dl_min_klines）
-    if first_valid_narrow:
-        ns, fh, fl, fp = first_valid_narrow
-        _apply_narrow(result, ns, end, df, fh, fl, fp,
-                      narrow_reason, original_count)
-        return
-
-    # 原始退化：振幅改善≥30%的最佳≥dl_min_klines位置
+    # 原始退化：振幅改善≥30%的几何候选，不以根数决定取舍。
     if best_start != start and best_pct < original_pct * 0.7:
         _apply_narrow(result, best_start, end, df, best_h, best_l, best_pct,
                       narrow_reason, original_count, fallback=True)
@@ -298,8 +327,8 @@ def _apply_narrow(result: StructureResult, new_start: int, end: int,
     result.range_high = h
     result.range_low = l
     result.range_pct = round(pct, 2)
-    result.passed = result.kline_count >= 90  # dl_min_klines
-    result.score = GradeScore.S if result.passed else GradeScore.C
+    # analyze_structure completes the grade using the caller's configured
+    # minimum after all geometry is selected. No provisional hard-coded 90.
     label = "最佳收窄" if fallback else "收窄"
     result.reasoning.append(
         f"{narrow_reason}过大，{label}: "

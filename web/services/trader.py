@@ -1,6 +1,8 @@
 """模拟交易引擎"""
 import uuid
 import logging
+import json
+import math
 from datetime import datetime
 from typing import Optional
 
@@ -11,46 +13,50 @@ from web.services.state_machine import transition_stock
 logger = logging.getLogger(__name__)
 
 
-def _get_account():
-    """获取或创建模拟账户"""
-    with get_db() as conn:
-        row = conn.execute("SELECT * FROM paper_account LIMIT 1").fetchone()
-        if row:
-            return dict(row)
+def _get_account(conn=None):
+    if conn is None:
+        with get_db() as conn:
+            conn.execute("BEGIN IMMEDIATE")
+            return _get_account(conn)
+    row = conn.execute("SELECT * FROM paper_account LIMIT 1").fetchone()
+    if row:
+        return dict(row)
+    initial = _setting(conn, 'initial_capital', 100000, float)
+    if not math.isfinite(initial) or initial <= 0:
+        raise ValueError('初始资金必须为正数')
+    aid, now = str(uuid.uuid4()), datetime.now().isoformat()
+    conn.execute("INSERT INTO paper_account(id,initial_capital,current_capital,peak_equity,updated_at) VALUES (?,?,?,?,?)",
+                 (aid, initial, initial, initial, now))
+    return dict(conn.execute("SELECT * FROM paper_account WHERE id=?", (aid,)).fetchone())
 
-        account_id = str(uuid.uuid4())
-        now = datetime.now().isoformat()
 
-        # 从设置读取初始资金
-        cap_row = conn.execute(
-            "SELECT value FROM settings WHERE key='initial_capital'"
-        ).fetchone()
-        initial = float(cap_row['value']) if cap_row and cap_row['value'] else 100000.0
+def _setting(conn, key, default, cast=str):
+    row = conn.execute('SELECT value FROM settings WHERE key=?', (key,)).fetchone()
+    return cast(row['value']) if row and row['value'] else default
 
-        conn.execute(
-            """INSERT INTO paper_account
-               (id, initial_capital, current_capital, total_trades, win_trades,
-                total_pnl, max_drawdown, updated_at)
-               VALUES (?, ?, ?, 0, 0, 0, 0, ?)""",
-            (account_id, initial, initial, now)
-        )
-        return {
-            "id": account_id,
-            "initial_capital": initial,
-            "current_capital": initial,
-            "total_trades": 0,
-            "win_trades": 0,
-            "total_pnl": 0.0,
-            "max_drawdown": 0.0,
-            "updated_at": now,
-        }
+
+def _equity(conn, account):
+    rows = conn.execute("SELECT po.*, s.last_price FROM paper_orders po JOIN stocks s ON s.id=po.stock_id WHERE po.status='open'").fetchall()
+    unrealized = sum(((r['last_price'] or r['price']) - r['price']) * r['quantity'] * (1 if r['direction']=='long' else -1) for r in rows)
+    return account['current_capital'] + unrealized
+
+
+def _update_drawdown(conn, account):
+    equity = _equity(conn, account)
+    peak = max(account.get('peak_equity') or account['initial_capital'], equity)
+    dd = max(account['max_drawdown'] or 0, (peak-equity)/peak*100 if peak>0 else 0)
+    conn.execute('UPDATE paper_account SET peak_equity=?,max_drawdown=? WHERE id=?', (peak,round(dd,2),account['id']))
+    return equity
 
 
 def get_account_summary() -> dict:
     """获取账户概览"""
-    account = _get_account()
-
     with get_db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        account = _get_account(conn)
+        equity = _update_drawdown(conn, account)
+        account = dict(conn.execute('SELECT * FROM paper_account WHERE id=?',(account['id'],)).fetchone())
+        max_positions = _setting(conn, 'max_positions', 5, int)
         # 当前持仓
         open_orders = conn.execute(
             "SELECT * FROM paper_orders WHERE status='open' ORDER BY open_time DESC"
@@ -69,7 +75,7 @@ def get_account_summary() -> dict:
         # 获取最新价
         with get_db() as conn:
             stock = conn.execute(
-                "SELECT last_price FROM stocks WHERE id=?", (o['stock_id'],)
+                "SELECT last_price,symbol_name,market FROM stocks WHERE id=?", (o['stock_id'],)
             ).fetchone()
         current_price = stock['last_price'] if stock and stock['last_price'] else o['price']
         if o['direction'] == 'long':
@@ -78,6 +84,8 @@ def get_account_summary() -> dict:
         else:
             pnl = (o['price'] - current_price) * o['quantity']
             pnl_pct = (o['price'] - current_price) / o['price'] * 100 if o['price'] else 0
+        o['symbol_name'] = stock['symbol_name'] if stock else ''
+        o['market'] = stock['market'] if stock else ''
         o['current_price'] = current_price
         o['unrealized_pnl'] = round(pnl, 2)
         o['unrealized_pnl_pct'] = round(pnl_pct, 2)
@@ -96,8 +104,8 @@ def get_account_summary() -> dict:
             "SELECT AVG(ABS(pnl)) as avg FROM paper_orders WHERE status='closed' AND pnl < 0"
         ).fetchone()
     avg_w = avg_win['avg'] if avg_win and avg_win['avg'] else 0
-    avg_l = avg_loss['avg'] if avg_loss and avg_loss['avg'] else 1
-    profit_factor = round(avg_w / avg_l, 2) if avg_l > 0 else 0
+    avg_l = avg_loss['avg'] if avg_loss and avg_loss['avg'] else 0
+    profit_factor = round(avg_w / avg_l, 2) if avg_l > 0 else None
 
     return {
         "account": account,
@@ -107,91 +115,77 @@ def get_account_summary() -> dict:
         "win_rate": round(win_rate, 1),
         "profit_factor": profit_factor,
         "open_count": len(positions),
-        "max_positions": 5,
+        "max_positions": max_positions,
+        "equity": round(equity, 2),
     }
 
 
-def execute_paper_trade(stock: dict) -> Optional[dict]:
-    """执行模拟下单
-
-    使用 1R 仓位管理:
-    - 1R = 账户净值的 1%
-    - 止损幅度决定数量: quantity = 1R / (entry - stop_loss)
-    """
-    account = _get_account()
-
-    # 检查持仓数
+def execute_paper_trade(stock: dict, direction='long', stop_loss=None, take_profit=None) -> Optional[dict]:
+    """Create the order and holding state atomically; reject invalid or duplicate orders."""
+    if direction != 'long':
+        raise ValueError('当前策略仅支持做多')
+    entry = stock.get('last_price')
+    if entry is None or not math.isfinite(entry) or entry <= 0:
+        raise ValueError('没有有效的开仓价格')
     with get_db() as conn:
-        open_count = conn.execute(
-            "SELECT COUNT(*) as cnt FROM paper_orders WHERE status='open'"
-        ).fetchone()['cnt']
-
-    # 从设置读取最大持仓数
-    with get_db() as conn:
-        max_row = conn.execute(
-            "SELECT value FROM settings WHERE key='max_positions'"
-        ).fetchone()
-    max_positions = int(max_row['value']) if max_row and max_row['value'] else 5
-
-    if open_count >= max_positions:
-        logger.warning(f"已达最大持仓数 {max_positions}，跳过 {stock['symbol']}")
-        return None
-
-    # 确定入场价和止损价
-    entry_price = stock.get('last_price')
-    if not entry_price or entry_price <= 0:
-        logger.warning(f"{stock['symbol']} 无最新价，无法下单")
-        return None
-
-    # 从设置读取风险参数
-    with get_db() as conn:
-        risk_row = conn.execute(
-            "SELECT value FROM settings WHERE key='risk_per_trade'"
-        ).fetchone()
-    risk_pct = float(risk_row['value']) if risk_row and risk_row['value'] else 1.0
-
-    # 止损: 使用 ATR 或固定百分比
-    stop_loss_pct = 0.05  # 默认5%止损
-    stop_loss = round(entry_price * (1 - stop_loss_pct), 2)
-
-    # 1R = 账户的 risk_pct%
-    one_r = account['current_capital'] * (risk_pct / 100)
-    risk_per_share = entry_price - stop_loss
-    if risk_per_share <= 0:
-        logger.warning(f"{stock['symbol']} 止损价异常")
-        return None
-
-    quantity = max(1, int(one_r / risk_per_share))
-
-    # 止盈: 3R
-    take_profit = round(entry_price + risk_per_share * 3, 2)
-
-    now = datetime.now().isoformat()
-    order_id = str(uuid.uuid4())
-
-    with get_db() as conn:
-        conn.execute(
-            """INSERT INTO paper_orders
-               (id, stock_id, symbol, direction, order_type, price, quantity,
-                stop_loss, take_profit, status, open_time, created_at)
-               VALUES (?, ?, ?, 'long', 'market', ?, ?, ?, ?, 'open', ?, ?)""",
-            (order_id, stock['id'], stock['symbol'], entry_price, quantity,
-             stop_loss, take_profit, now, now)
-        )
-
-    logger.info(f"[模拟下单] {stock['symbol']}: 买入 {quantity}股 @ {entry_price}, "
-                f"止损 {stop_loss}, 止盈 {take_profit}")
-
-    return {
-        "ok": True,
-        "order_id": order_id,
-        "symbol": stock['symbol'],
-        "direction": "long",
-        "price": entry_price,
-        "quantity": quantity,
-        "stop_loss": stop_loss,
-        "take_profit": take_profit,
-    }
+        conn.execute('BEGIN IMMEDIATE')
+        current = conn.execute('SELECT * FROM stocks WHERE id=?',(stock['id'],)).fetchone()
+        if not current or current['end_date'] is not None or current['watch_status'] not in ('idle','watching','focused'):
+            raise ValueError('只能对已入库且未持仓的品种开仓')
+        if conn.execute("SELECT 1 FROM paper_orders WHERE stock_id=? AND status='open'",(stock['id'],)).fetchone():
+            raise ValueError('该品种已有持仓，不能重复下单')
+        account = _get_account(conn)
+        count = conn.execute("SELECT COUNT(*) FROM paper_orders WHERE status='open'").fetchone()[0]
+        maximum = _setting(conn,'max_positions',5,int)
+        if count >= maximum:
+            raise ValueError(f'已达最大持仓数{maximum}')
+        risk = _setting(conn,'risk_pct',_setting(conn,'risk_per_trade',1.0,float),float)
+        if not math.isfinite(risk) or not 0 < risk <= 100:
+            raise ValueError('单笔风险必须在0到100%之间')
+        if stop_loss is None:
+            method = _setting(conn,'stop_loss_type','percent')
+            card = json.loads(current['score_card_json'] or '{}')
+            if method == 'percent':
+                pct = _setting(conn,'stop_loss_pct',5.0,float)
+                if not 0 < pct < 100:
+                    raise ValueError('百分比止损必须在0到100%之间')
+                stop_loss = entry * (1-pct/100)
+            elif method == 'atr':
+                atr = card.get('risk_metadata',{}).get('atr')
+                if not atr or atr <= 0:
+                    raise ValueError('缺少ATR数据，请先重新分析或提供止损价')
+                multiple = _setting(conn,'atr_multiplier',2.0,float)
+                if multiple <= 0:
+                    raise ValueError('ATR倍数必须大于0')
+                stop_loss = entry - atr*multiple
+            elif method == 'structure':
+                stop_loss = card.get('dl_result',{}).get('range_low')
+                if not stop_loss:
+                    raise ValueError('缺少结构止损数据，请先重新分析')
+            else:
+                raise ValueError('不支持的止损方式')
+        stop_loss = round(stop_loss, 4)
+        if not math.isfinite(stop_loss) or not 0 < stop_loss < entry:
+            raise ValueError('做多止损价必须大于0且低于开仓价')
+        per_share = entry-stop_loss
+        take_profit = round(take_profit if take_profit is not None else entry+3*per_share,4)
+        if not math.isfinite(take_profit) or take_profit <= entry:
+            raise ValueError('做多止盈价必须高于开仓价')
+        equity = _update_drawdown(conn,account)
+        scale = 0.5 if (current['position_size'] or '').startswith('0.5R') else 1
+        reserved = conn.execute("SELECT COALESCE(SUM(price*quantity),0) FROM paper_orders WHERE status='open'").fetchone()[0]
+        available = max(0,account['current_capital']-reserved)
+        quantity = min(int(equity*risk/100*scale/per_share), int(available/entry))
+        if quantity < 1:
+            raise ValueError('资金或风险预算不足以买入1股')
+        oid, now = str(uuid.uuid4()), datetime.now().isoformat()
+        conn.execute("""INSERT INTO paper_orders(id,stock_id,symbol,direction,order_type,price,quantity,
+                    stop_loss,take_profit,status,open_time,created_at)
+                    VALUES (?,?,?,'long','market',?,?,?,?,'open',?,?)""",
+                     (oid,stock['id'],current['symbol'],entry,quantity,stop_loss,take_profit,now,now))
+        conn.execute("UPDATE stocks SET watch_status='holding',updated_at=? WHERE id=?",(now,stock['id']))
+    return dict(ok=True,order_id=oid,symbol=current['symbol'],direction='long',price=entry,
+                quantity=quantity,stop_loss=stop_loss,take_profit=take_profit)
 
 
 def check_stop_loss_take_profit(stock: dict) -> Optional[dict]:
@@ -230,9 +224,12 @@ def check_stop_loss_take_profit(stock: dict) -> Optional[dict]:
 
 def close_order(order_id: str, close_price: float, reason: str = "manual") -> dict:
     """平仓"""
+    if not math.isfinite(close_price) or close_price <= 0:
+        return {'ok': False, 'message': '平仓价必须为正数'}
     now = datetime.now().isoformat()
 
     with get_db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
         order = conn.execute(
             "SELECT * FROM paper_orders WHERE id=?", (order_id,)
         ).fetchone()
@@ -267,10 +264,8 @@ def close_order(order_id: str, close_price: float, reason: str = "manual") -> di
             new_total = account['total_trades'] + 1
             new_wins = account['win_trades'] + (1 if pnl > 0 else 0)
             new_total_pnl = account['total_pnl'] + pnl
-            # 计算最大回撤
-            peak = max(account['initial_capital'], account['current_capital'])
-            drawdown = (peak - new_capital) / peak * 100 if peak > 0 else 0
-            max_dd = max(account['max_drawdown'], drawdown)
+            peak = account['peak_equity'] or account['initial_capital']
+            max_dd = account['max_drawdown']
 
             conn.execute(
                 """UPDATE paper_account
@@ -281,8 +276,12 @@ def close_order(order_id: str, close_price: float, reason: str = "manual") -> di
                  round(max_dd, 2), now, account['id'])
             )
 
-    # 平仓后将股票状态从 holding 转回 idle
-    transition_stock(o['stock_id'], 'idle', f"平仓: {reason}")
+        remaining = conn.execute("SELECT 1 FROM paper_orders WHERE stock_id=? AND status='open'",(o['stock_id'],)).fetchone()
+        if not remaining:
+            conn.execute("UPDATE stocks SET watch_status='idle',updated_at=? WHERE id=?",(now,o['stock_id']))
+        if account:
+            fresh = dict(conn.execute('SELECT * FROM paper_account WHERE id=?',(account['id'],)).fetchone())
+            _update_drawdown(conn,fresh)
 
     # 发送通知
     notifier = get_notifier()

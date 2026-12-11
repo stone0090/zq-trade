@@ -2,6 +2,7 @@
 import os
 import sys
 import json
+import re
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 # 使用测试数据库
@@ -252,7 +253,8 @@ print(f"  Progress: running={p['running']}")
 print("\n--- 页面路由 ---")
 r = client.get("/")
 assert r.status_code == 200
-assert '股票列表' in r.text
+assert re.search(r'<h1\b[^>]*>\s*品种库\s*</h1>', r.text)
+assert re.search(r'<h1\b[^>]*>\s*GT库\s*</h1>', client.get('/annotations').text)
 print("  Homepage: OK")
 
 r = client.get(f"/stocks/{stock_600000['id']}")

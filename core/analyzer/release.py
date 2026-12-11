@@ -6,14 +6,14 @@ SF 释放级别评估
 
 规则（TRADING_RULES.md）：
 - SF退化规则：尾部先蹭上去(2nd)但随后≥3根K线回落 → 退化为1st
-- SF与PT位关系：偏移必须在接近PT位的区域发生，远离PT位的释放不算偏移
+- 旧SF与PT偏移计算保留兼容；远离PT退化为1st时必须独立复核，不能据此证明无释放
 """
 import numpy as np
 import pandas as pd
 
 from core.types import (
     AnalyzerConfig, ReleaseResult, ReleaseLevel,
-    StructureResult
+    StructureResult, MomentumResult
 )
 
 
@@ -21,7 +21,7 @@ def analyze_release(df: pd.DataFrame,
                     structure: StructureResult,
                     config: AnalyzerConfig = None,
                     direction: str = '',
-                    platform=None) -> ReleaseResult:
+                    platform=None, *, momentum: MomentumResult = None) -> ReleaseResult:
     """
     SF 释放级别分析。
 
@@ -41,10 +41,32 @@ def analyze_release(df: pd.DataFrame,
 
     start = structure.structure_start_idx
     end = structure.structure_end_idx
+    # SF describes the accumulation before the current observed launch. A
+    # stronger current breakout must not rewrite that historical geometry.
+    # No provisional platform-crossing guess is used to choose this boundary.
+    if (momentum is not None and not momentum.pending and momentum.broke_platform
+            and momentum.direction == direction and direction in ('bullish', 'bearish')
+            and type(momentum.trigger_idx) is int
+            and momentum.trigger_idx == len(df) - 1):
+        if type(momentum.merged_count) is not int or not 1 <= momentum.merged_count <= 3:
+            raise ValueError('SF启动前选区需要有效的本次DN合并根数')
+        launch_start = momentum.trigger_idx - momentum.merged_count + 1
+        if launch_start < 0:
+            raise ValueError('SF本次DN起点不在可见行情内')
+        if launch_start <= end:
+            end = launch_start - 1
+            result.excluded_launch_start_idx = launch_start
+            result.excluded_launch_end_idx = momentum.trigger_idx
+            result.reasoning.append(
+                f'SF仅评启动前结构：排除本次DN索引{launch_start}~{momentum.trigger_idx}；'
+                'DL原边界与根数不变，启动强弱不回写历史释放')
+    result.evaluation_start_idx = start
+    result.evaluation_end_idx = end
     struct_df = df.iloc[start: end + 1]
 
     if len(struct_df) < 10:
-        result.reasoning.append("结构区间数据不足，无法评估释放")
+        result.pending = True
+        result.reasoning.append("启动前可评结构不足10根，无法评估释放，不据此认定3rd")
         return result
 
     close = struct_df['Close'].values
@@ -142,6 +164,8 @@ def analyze_release(df: pd.DataFrame,
             struct_df, platform, direction, baseline)
         if pt_far:
             degraded = True
+            result.release_evidence_required = True
+            result.release_evidence_reason = '远离PT的释放被旧偏移算法退化，1st不能证明无释放，需独立复核'
             result.reasoning.append(
                 "尾部距PT位较远，整段走势持续释放但不算朝PT方向蹭 → 退化为1st"
             )
@@ -155,6 +179,8 @@ def analyze_release(df: pd.DataFrame,
     front_back_diff = abs(front_q_avg - back_q_avg) / baseline * 100
     v_depth_front = (front_q_avg - mid_avg) / baseline * 100
     v_depth_back = (back_q_avg - mid_avg) / baseline * 100
+    if direction == 'bearish':
+        v_depth_front, v_depth_back = -v_depth_front, -v_depth_back
 
     is_v_pattern = (v_depth_front > 0.5 and v_depth_back > 0.5
                     and front_back_diff < 1.0)
@@ -183,6 +209,8 @@ def analyze_release(df: pd.DataFrame,
             f"但因退化规则生效 → 1st"
         )
         result.action_advice = "尾部回落抵消偏移，条件满足可直接做"
+        if result.release_evidence_required:
+            result.action_advice = result.release_evidence_reason
 
     elif drift <= config.sf_tail_drift_1st_max:
         result.score = ReleaseLevel.FIRST
@@ -224,6 +252,14 @@ def analyze_release(df: pd.DataFrame,
             f"尾部回落检测：峰值偏移曾达{original_peak:.2f}%→{drift:.2f}%，"
             f"末端{tail_k}根K线均价{tail_avg:.2f}≤结构中位{struct_mid:.2f}，视为恢复"
         )
+
+    # The old mean-reversion/decline/V-shape discounts are geometric proxies,
+    # not evidence that a real release has been reset. Preserve their output
+    # for diagnosis while keeping the existing phase-evidence guard active.
+    if recovered or degraded or (is_v_pattern and not tail_has_real_release):
+        result.release_evidence_required = True
+        result.release_evidence_reason = '几何回落或V型折扣不能证明释放已重置；需核同一结构的释放与调整证据'
+        result.action_advice = result.release_evidence_reason
 
     return result
 

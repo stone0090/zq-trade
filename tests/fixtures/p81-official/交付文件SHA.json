@@ -1,0 +1,9 @@
+{
+  "仅官方三类导入候选.json": "31b050901b7f5908c4fcacbbd07e3152e8884f1197968c9705ab2690fa6acdc9",
+  "hsi-normalized.json": "36420781e4f98b941d55d5d3bca9d6459cc1273e9939546c3c2cab9193c3511e",
+  "hstech-normalized.json": "614a3a4252acde247a47b8a3d02702062d4b30170ed0ff9ce85fee7f3ef9cd8f",
+  "csi500-normalized.json": "b00222972cb84c21033a5b37c701a1ed3783b3687651f9bf4f67ac77f858c9a9",
+  "hsi-constituents.raw": "9b00dfd801134e8a0158fd78798f40e43f17b16888848f7ca9b7f536763b7d3c",
+  "hstech-constituents.raw": "c70a4c293435218064ad5127a90cd3286d2d2588781d9bc4bc1b6e94d9f60733",
+  "csi500-static.raw": "2b11f0df6154647e9138991fa36ec967a962e46db49d12ec8b23f63e974ed14e"
+}

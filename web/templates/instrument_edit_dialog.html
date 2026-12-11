@@ -1,0 +1,12 @@
+<style>
+.instrument-edit-dialog{width:min(620px,calc(100vw - 32px));border:0;border-radius:12px;padding:24px;box-shadow:0 20px 60px #0003}.instrument-edit-dialog::backdrop{background:#0005}.instrument-edit-dialog label{display:block;margin-top:16px}.instrument-edit-dialog input{width:100%;margin-top:6px}
+</style>
+<dialog id="edit-dialog" class="instrument-edit-dialog" aria-labelledby="edit-title">
+  <h2 id="edit-title" class="text-xl font-bold">编辑品种</h2>
+  <p id="edit-code" class="text-sm text-gray-500 mt-2"></p>
+  <form onsubmit="event.preventDefault();withBusy(document.getElementById('save-instrument'),saveInstrument,'保存中…')">
+    <label for="edit-name">名称</label><input id="edit-name" maxlength="200" required>
+    <label for="edit-instrument-tags">标签</label><input id="edit-instrument-tags" placeholder="逗号分隔标签">
+    <div class="toolbar mt-5 justify-end"><button type="button" class="btn btn-ghost" onclick="document.getElementById('edit-dialog').close()">取消</button><button id="save-instrument" class="btn btn-primary" type="submit">保存</button></div>
+  </form>
+</dialog>

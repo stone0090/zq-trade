@@ -54,8 +54,8 @@ def dashboard_summary():
             "SELECT AVG(ABS(pnl)) as v FROM paper_orders WHERE status='closed' AND pnl < 0"
         ).fetchone()
         aw = avg_win['v'] if avg_win and avg_win['v'] else 0
-        al = avg_loss['v'] if avg_loss and avg_loss['v'] else 1
-        profit_factor = round(aw / al, 2) if al > 0 else 0
+        al = avg_loss['v'] if avg_loss and avg_loss['v'] else 0
+        profit_factor = round(aw / al, 2) if al > 0 else None
 
         # 最近状态变更日志 (用 job_logs 代替)
         recent_logs = conn.execute(
@@ -69,6 +69,9 @@ def dashboard_summary():
                FROM notifications ORDER BY created_at DESC LIMIT 10"""
         ).fetchall()
 
+    from web.services.trader import get_account_summary
+    summary = get_account_summary()
+    account_data = summary['account']
     win_rate = (account_data['win_trades'] / account_data['total_trades'] * 100
                 if account_data['total_trades'] > 0 else 0)
 
@@ -81,7 +84,7 @@ def dashboard_summary():
             "pending": status_counts.get("pending", 0),
         },
         "account": {
-            "current_capital": account_data['current_capital'],
+            "current_capital": summary['equity'],
             "total_pnl": account_data['total_pnl'],
             "total_trades": account_data['total_trades'],
             "win_rate": round(win_rate, 1),

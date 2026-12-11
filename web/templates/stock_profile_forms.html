@@ -1,0 +1,36 @@
+<details class="intent-panel"><summary class="font-bold">股票逐笔导入与证据审核</summary>
+<p class="intent-help">导入可追溯的成交价量CSV。保存原始输入及声明，来源资格仍需独立核验；工程样本、人工声明不能成为老师GT。</p>
+<form id="trade-import-form"><div class="intent-fields">
+<label>输入品种<input id="trade-symbol" required></label><label>来源提供商<input id="trade-provider" required></label>
+<label>交易场所<input id="trade-venue" required></label><label>导入者<input id="trade-importer" required></label>
+<label>价格币种<select id="trade-currency"><option>CNY</option><option>HKD</option><option>USD</option></select></label>
+<label>数量单位<select id="trade-unit"><option value="shares">股（shares）</option></select></label>
+<label>逐笔价格口径<select id="trade-adjustment"><option value="unadjusted">未复权原始成交价</option></select></label>
+<label>起点（含时区）<input id="trade-start" required></label><label>终点（不含，含时区）<input id="trade-end" required></label>
+<label>逐笔分箱原点<input id="trade-anchor" value="0" required></label><label>逐笔分箱宽度<input id="trade-width" required></label>
+</div><div class="intent-fields">
+<label>覆盖范围声明<input id="trade-coverage" required placeholder="场所、时段及全量或样本"></label>
+<label>授权/公开来源声明<input id="trade-entitlement" required></label>
+<label>源时间口径<input id="trade-timezone" required placeholder="来源时区；每条时间还须含UTC偏移"></label>
+<label>序列含义<input id="trade-sequence" required placeholder="交易ID及连续性语义"></label>
+<label>已知缺口<input id="trade-gaps" required placeholder="未知也须明确写未知"></label>
+<label>更正/撤销处理声明<input id="trade-corrections" required></label></div>
+<label>逐笔CSV<textarea id="trade-csv" required rows="6" style="width:100%" placeholder="id,time,price,quantity&#10;每条包含交易ID、含日期时区的成交时间、价格和股数"></textarea></label>
+<button class="btn btn-primary" type="submit">导入并保存逐笔版本</button></form>
+<p id="stock-profile-status" class="intent-help mt-3"></p><a id="trade-raw-export" hidden class="btn btn-ghost btn-sm">下载本版本原始CSV</a>
+<div id="stock-profile-review" hidden>
+<details class="mt-4"><summary>补充来源及质量证据</summary><form id="profile-evidence-form"><div class="intent-fields">
+<label>证据维度<select id="evidence-aspect"></select></label><label>引用/文件或公开页面说明<input id="evidence-reference" required></label>
+<label>证据提交者<input id="evidence-submitter" required></label></div>
+<label>证据正文<textarea id="evidence-content" required rows="3" style="width:100%"></textarea></label>
+<button type="submit" class="btn btn-ghost">保存证据声明</button></form><div id="profile-evidence-list"></div></details>
+<details class="mt-4"><summary>股票做多价格锚点与复权兼容</summary><p class="intent-help">从冻结K线编号选取高低锚点，计算低点向上30%的价格区域；不是成交量30%。来源和分布质量仍须审核。未知图表口径不会被声明覆盖，复权转换尚未实现。</p>
+<form id="price-anchor-form"><div class="intent-fields">
+<label>锚点范围起始编号<input id="anchor-start" type="number" min="0" required></label><label>锚点范围结束编号<input id="anchor-end" type="number" min="0" required></label>
+<label>高点K线编号<input id="anchor-high" type="number" min="0" required></label><label>低点K线编号<input id="anchor-low" type="number" min="0" required></label>
+<label>图表复权口径声明<select id="anchor-adjustment"><option value="unknown">未知</option><option value="unadjusted">未复权</option><option value="qfq">前复权</option><option value="hfq">后复权</option></select></label></div>
+<div id="anchor-adjustment-refs"></div><label>锚点选择理由<textarea id="anchor-note" required rows="2" style="width:100%"></textarea></label>
+<button id="anchor-save" type="submit" class="btn btn-ghost">保存做多价格锚点</button></form><p id="anchor-result" class="intent-help"></p></details>
+<details class="mt-4"><summary>人工证据与分布质量审核</summary><p class="intent-help">逐项引用对应证据。来源的人工意见不会自行变成供应商认证；缺真实资格时，质量不能通过。</p>
+<form id="profile-audit-form"><label>分布审核者<input id="profile-auditor" required></label><div id="profile-audit-checks"></div><button class="btn btn-ghost" type="submit">保存分布人工审核</button></form></details>
+</div></details>

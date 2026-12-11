@@ -63,6 +63,10 @@ def transition_stock(stock_id: str, target_status: str, reason: str = "") -> dic
                 "message": f"不允许从 {current} 转移到 {target_status}"
             }
 
+        if current == 'holding' and conn.execute("SELECT 1 FROM paper_orders WHERE stock_id=? AND status='open'",(stock_id,)).fetchone():
+            return {'ok': False, 'message': '请先平仓，再调整持仓状态'}
+        if target_status == 'holding':
+            return {'ok': False, 'message': '持仓状态只能通过开仓订单创建'}
         now = datetime.now().isoformat()
         conn.execute(
             "UPDATE stocks SET watch_status=?, updated_at=? WHERE id=?",
@@ -92,54 +96,18 @@ def batch_transition(stock_ids: list, target_status: str, reason: str = "") -> d
 
 
 def meets_watching_criteria(stock: dict) -> bool:
-    """检查是否满足从 idle 升级到 watching 的条件
-    条件: DL=S, PT>=B, LK>=B, SF<=2nd (即 1st 或 2nd)
-    """
-    if stock.get('dl_grade') != 'S':
-        return False
-    if not _grade_gte(stock.get('pt_grade'), 'B'):
-        return False
-    if not _grade_gte(stock.get('lk_grade'), 'B'):
-        return False
-    if stock.get('sf_grade') not in ('1st', '2nd'):
-        return False
-    return True
+    from core.decision import alert_eligibility
+    return alert_eligibility(stock)['watching']
 
 
 def meets_focused_criteria(stock: dict) -> bool:
-    """检查是否满足从 watching 升级到 focused 的条件
-    条件: DL=S, PT>=A, LK>=A, SF=1st, TY>=A
-    """
-    if stock.get('dl_grade') != 'S':
-        return False
-    if not _grade_gte(stock.get('pt_grade'), 'A'):
-        return False
-    if not _grade_gte(stock.get('lk_grade'), 'A'):
-        return False
-    if stock.get('sf_grade') != '1st':
-        return False
-    if not _grade_gte(stock.get('ty_grade'), 'A'):
-        return False
-    return True
+    from core.decision import alert_eligibility
+    return alert_eligibility(stock)['focused']
 
 
 def meets_order_criteria(stock: dict) -> bool:
-    """检查是否满足下单条件（从 focused 到 holding）
-    条件: DL=S, PT>=A, LK>=A, SF=1st, TY>=A, DN>=A
-    """
-    if stock.get('dl_grade') != 'S':
-        return False
-    if not _grade_gte(stock.get('pt_grade'), 'A'):
-        return False
-    if not _grade_gte(stock.get('lk_grade'), 'A'):
-        return False
-    if stock.get('sf_grade') != '1st':
-        return False
-    if not _grade_gte(stock.get('ty_grade'), 'A'):
-        return False
-    if not _grade_gte(stock.get('dn_grade'), 'A'):
-        return False
-    return True
+    from core.decision import alert_eligibility
+    return alert_eligibility(stock)['trade']
 
 
 def is_deteriorated(stock: dict) -> bool:

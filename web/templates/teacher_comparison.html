@@ -1,0 +1,58 @@
+{% if teacher_comparison %}
+<details id="teacher-comparison" class="bg-white rounded-lg shadow-sm border p-5 mt-6">
+  <summary class="cursor-pointer font-bold text-gray-700">老师对照 <span class="text-sm font-normal text-gray-500">· {{ teacher_comparison.source_title.replace('周会', '日会') if teacher_comparison.case_id.startswith('daily-') else teacher_comparison.source_title }}</span></summary>
+  <section id="teacher-current-review" hidden class="mt-3 p-3 rounded border border-amber-200 bg-amber-50 text-sm" style="line-height:1.8" aria-labelledby="teacher-current-review-title">
+    <h4 id="teacher-current-review-title" class="font-bold">本轮来源复核</h4>
+    <p id="teacher-current-review-scope"></p>
+    <p>所问方向／周期／入口：<span id="teacher-current-review-branch"></span></p>
+    <p>已核所评历史收线：<span id="teacher-current-review-cutoff"></span></p>
+    <p id="teacher-current-review-availability"></p>
+    <p>下一步核对：<span id="teacher-current-review-next"></span></p>
+    <p class="text-gray-600">所评收线不证明最初许可或实际下单时刻。下方原始资料与首次校核保留历史来源，不能用它们覆盖本轮修订或补足缺失证据。</p>
+  </section>
+  <p id="teacher-source-correction-warning" hidden class="text-sm text-amber-700 mt-3">本例来源支持已更正：下方保留修订前的原始资料与首次校核，供追溯，不能沿用其中的旧结论作为当前GT。最新更正见上方人工标注理由。</p>
+  <p id="teacher-original-prefill-explanation" class="text-sm text-gray-500 mt-3">尚无人工标注时，老师的文字结论和理由会预填到上方表单；核对并保存后计为人工标注。老师未给出的六维评级留空，已有人工标注保留。</p>
+  <div class="detail-grid mt-4">
+    <div>
+      {% if teacher_comparison.frame_url %}
+      <a href="{{ teacher_comparison.frame_url }}" target="_blank" rel="noopener" title="查看原始绑定画面"><img src="{{ teacher_comparison.frame_url }}" alt="{{ stock.symbol }} 原绑定教学画面" loading="lazy" style="width:100%;height:auto;border:1px solid #e5e7eb;border-radius:6px"></a>
+      {% endif %}
+      {% if teacher_comparison.audio_url %}
+      <audio controls preload="none" src="{{ teacher_comparison.audio_url }}" class="w-full mt-3">浏览器不支持音频播放。</audio>
+      {% endif %}
+      {% if teacher_comparison.source_url %}<a class="inline-block mt-3 text-sm text-blue-600" href="{{ teacher_comparison.source_url }}" target="_blank" rel="noopener">查看原始资料</a>{% endif %}
+    </div>
+    <div class="text-sm" style="line-height:1.8">
+      <h4 class="font-bold">原记录的老师建议</h4>
+      <p>{{ teacher_comparison.verdict or '未给出明确结论' }}</p>
+      {% if teacher_comparison.reason is string %}<p>{{ teacher_comparison.reason }}</p>{% elif teacher_comparison.reason %}<ul class="list-disc pl-5">{% for reason in teacher_comparison.reason %}<li>{{ reason }}</li>{% endfor %}</ul>{% endif %}
+      {% if teacher_comparison.conditions %}<h4 class="font-bold mt-3">适用条件</h4><ul class="list-disc pl-5">{% for condition in teacher_comparison.conditions %}<li>{{ condition }}</li>{% endfor %}</ul>{% endif %}
+      {% if teacher_comparison.qualification %}<p class="text-amber-700 mt-3">资料核对说明：{{ teacher_comparison.qualification }}</p>{% endif %}
+      {% if teacher_comparison.time %}
+      {% set teacher_cutoff = teacher_comparison.time.get('teacher_decision_cutoff') or teacher_comparison.time.get('teacher_decision_time') %}
+      {% set system_cutoff = teacher_comparison.time.get('system_input_cutoff') or teacher_comparison.time.get('input_last') %}
+      <div class="text-gray-500 mt-3">
+        <p>老师决策截止（原始记录）：{{ teacher_cutoff or '尚未确认' }}</p>
+        {% if not system_cutoff and not teacher_comparison.comparison_run_id and stock.kline_end_time %}
+        <p>本例已保存的观察行情截止：{{ stock.kline_end_time }}（交易所当地时间；尚无系统校核）</p>
+        {% else %}
+        <p>系统冻结行情截止：{{ system_cutoff or '未提供' }}{% if system_cutoff and teacher_comparison.time.timezone %}（{{ teacher_comparison.time.timezone }}）{% endif %}</p>
+        {% endif %}
+        {% if teacher_comparison.time.calibration_cutoff %}<p>本轮选取的校核时点：{{ teacher_comparison.time.calibration_cutoff }}；是否对应老师决策，按下方资料说明判断。</p>{% endif %}
+        {% if teacher_comparison.time.time_basis %}<p>{{ teacher_comparison.time.time_basis }}</p>{% endif %}
+      </div>
+      {% endif %}
+    </div>
+  </div>
+  {% if teacher_comparison.comparison %}
+  <div class="border-t mt-4 pt-4 text-sm" style="line-height:1.8">
+    <h4 class="font-bold">首次校核对照</h4>
+    <p class="text-gray-500">{{ teacher_comparison.comparison_created_at or '' }} · 以下保留当时的校核记录；当前系统结果见上方。</p>
+    <p>{{ teacher_comparison.comparison.status or '尚未完成对照' }}</p>
+    {% if teacher_comparison.system %}<p>当时系统结果：{{ teacher_comparison.system.position_size or '未给出' }}</p>{% endif %}
+    {% if teacher_comparison.comparison.notes %}<ul class="list-disc pl-5">{% for note in teacher_comparison.comparison.notes %}<li>{{ note }}</li>{% endfor %}</ul>{% endif %}
+  </div>
+  {% endif %}
+  {% if teacher_comparison.blockers %}<div class="mt-4 text-sm text-amber-700"><h4 class="font-bold">尚需核对</h4><ul class="list-disc pl-5">{% for issue in teacher_comparison.blockers %}<li>{{ issue }}</li>{% endfor %}</ul></div>{% endif %}
+</details>
+{% endif %}

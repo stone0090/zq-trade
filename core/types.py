@@ -79,6 +79,8 @@ class StructureResult:
     structure_slope: float = 0.0       # 带符号归一化斜率: 负=右下倾, 正=右上倾
     flaws: list = field(default_factory=list)
     reasoning: list = field(default_factory=list)
+    boundary_selection_policy: str = 'dl-length-independent-narrow-v1'
+    boundary_evidence: dict = field(default_factory=dict)
 
 
 @dataclass
@@ -123,13 +125,19 @@ class PlatformResult:
     has_tail_energy: bool = False
     all_candidates: list = field(default_factory=list)
     reasoning: list = field(default_factory=list)
+    historical_evaluation_end_idx: int = -1
+    excluded_terminal_gap_idx: int = -1
+    evaluation_rule_version: str = 'pt-history-terminal-gap-v1'
+    test_event_policy: str = 'pt-independent-returns-v2'
+    zone_measurement_policy: str = 'measured-touch-band-v3'
+    last_test_adjustment: dict = field(default_factory=dict)  # 时序事实；不代替调整形态核验
 
 
 @dataclass
 class ContourResult:
     """LK 轮廓质量评估结果"""
     score: GradeScore = GradeScore.C
-    pending: bool = False  # DL=C且PT阻力=C时，LK无意义，标记待定
+    pending: bool = False  # 本组件的数据/范围不足；不由PT或DL等级级联。
     passed: bool = False
     quality_score: float = 0.0
     upper_smoothness: float = 0.0
@@ -152,7 +160,7 @@ class SqueezeResult:
     """TY 统一区间检测结果"""
     score: GradeScore = GradeScore.C
     passed: bool = False
-    pending: bool = True  # TY尚未形成（≤2根小K线）
+    pending: bool = True  # 未形成或缺证；已启动前的可观测不足另判标准C
     squeeze_length: int = 0
     squeeze_start_idx: int = 0
     squeeze_end_idx: int = 0
@@ -162,6 +170,11 @@ class SqueezeResult:
     gap_to_trigger: int = 0
     interruptions: int = 0
     reasoning: list = field(default_factory=list)
+    measurement_policy: str = 'ty-body-consistent-v1'
+    sequence_observation_status: str = 'unavailable'
+    sequence_evaluation_end_idx: int = -1
+    launch_candidate_bars_excluded: int = 0
+    formation_status: str = 'unavailable'
 
 
 @dataclass
@@ -178,19 +191,28 @@ class MomentumResult:
     volume_ratio: float = 0.0
     trigger_close: float = 0.0
     reasoning: list = field(default_factory=list)
-    pending: bool = False  # 尚未出现突破K线
+    pending: bool = False  # 未触发或证据/工程映射未决；已观测力度不足为C
+    assessment_status: str = 'unavailable'
+    evaluation_policy_version: str = 'dn-observed-attempt-v1'
 
 
 @dataclass
 class ReleaseResult:
     """SF 释放级别评估结果（尾部向突破方向蹭的程度）"""
     score: ReleaseLevel = ReleaseLevel.THIRD
-    pending: bool = False  # LK待定时，SF级联待定
+    pending: bool = False  # 释放评估自身数据或启动前范围不足。
     passed: bool = False
     tail_drift_pct: float = 0.0       # 尾部方向性偏移百分比
     tail_length: int = 0              # 检测到的尾部长度（K线数）
     direction: str = ""               # 评估方向: bullish/bearish/unknown
     action_advice: str = ""
+    release_evidence_required: bool = False
+    release_evidence_reason: str = ""
+    evaluation_policy_version: str = 'sf-prelaunch-if-observed-v1'
+    evaluation_start_idx: int = -1
+    evaluation_end_idx: int = -1
+    excluded_launch_start_idx: int = -1
+    excluded_launch_end_idx: int = -1
     reasoning: list = field(default_factory=list)
 
 
@@ -201,11 +223,12 @@ class ScoreCard:
     """六维综合评分卡"""
     symbol: str = ""
     symbol_name: str = ""
-    market: str = "cn"  # 'cn'=A股(只做多), 'us'=美股(可双边)
+    market: str = "cn"  # 市场标识不代表完整六维已支持做空。
     analysis_time: Optional[datetime] = None
     data_start: Optional[datetime] = None
     data_end: Optional[datetime] = None
     total_klines: int = 0
+    component_evaluation_policy: str = ''  # 新计算显式记录；旧保存结果不补写。
 
     dl_result: Optional[StructureResult] = None
     pt_result: Optional[PlatformResult] = None
@@ -222,6 +245,10 @@ class ScoreCard:
     conclusion_lines: list = field(default_factory=list)
     early_terminated: bool = False
     early_terminate_reason: str = ""
+    analysis_strategy_version: str = ''  # Empty on old records; set by current scorer.
+    release_phase_evidence: dict = field(default_factory=dict)
+    analysis_direction: Optional[str] = None  # long / short / unknown
+    direction_resolution: dict = field(default_factory=dict)
 
 
 # ─── 分析配置 ───
@@ -250,7 +277,7 @@ class AnalyzerConfig:
     pt_tail_window: int = 10               # 尾部能量检测窗口
     pt_tail_energy_range_mult: float = 2.0  # 大K线判定倍数(vs ATR)
     pt_tail_energy_vol_mult: float = 2.0   # 放量判定倍数(vs 均量)
-    pt_adjustment_min_bars: int = 8        # 第3次触碰前最小调整K线数
+    pt_adjustment_min_bars: int = 8        # 末次测试至TY/DN的工程参考；非老师硬阈值
     pt_adjustment_distance_atr: float = 0.5  # 远离平台的最小距离(ATR倍数)
     pt_first_overshoot_threshold: float = 0.25  # 首次接近过冲阈值(ATR倍数)，≥此值判定为"第1次测试过高点"
 
@@ -264,8 +291,8 @@ class AnalyzerConfig:
     lk_narrow_penalty: float = 0.10       # 窄结构评分惩罚
 
     # TY 统一区间
-    ty_squeeze_atr_ratio: float = 0.55     # 小K线判定(振幅 < ATR*ratio)，严格阈值
-    ty_slightly_large_ratio: float = 1.10  # 稍大K线上限(55%~110%间容忍1根)
+    ty_squeeze_atr_ratio: float = 0.55     # 小实体候选判定，工程代理，非老师阈值
+    ty_slightly_large_ratio: float = 1.10  # 尾根过大时向前找候选的工程上限
     ty_scan_window: int = 30               # 从尾部扫描的K线数
     ty_max_interruptions: int = 1          # 允许夹杂的非小K线数
     ty_max_gap_to_trigger: int = 1         # 与触发K线最大间距

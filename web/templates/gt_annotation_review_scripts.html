@@ -1,0 +1,207 @@
+<script>
+const reviewForm = document.getElementById('human-review-form');
+const reviewWorkspace = document.getElementById('gt-review-workspace');
+const reviewHeader = document.getElementById('sticky-header');
+const reviewInputs = reviewForm.querySelector('.gt-review-inputs');
+const saveReview = reviewForm.querySelector('button[type="submit"]');
+const clearReview = reviewForm.querySelector('[data-clear-human-review]');
+const reviewFillButtons = reviewWorkspace.querySelectorAll('[data-review-fill]');
+const reviewEndpoint = {% if sample_usage == 'test' %}{{ ('/annotations/test-set/' ~ batch ~ '/' ~ card.id ~ '/annotation-review')|tojson }}{% else %}'/api/stocks/' + STOCK_ID + '/annotation-review'{% endif %};
+const reviewDimensions = ['dl_grade', 'pt_grade', 'lk_grade', 'sf_grade', 'ty_grade', 'dn_grade'];
+const reviewStatusNames = {doubtful: '结果存疑', accurate: '结果准确'};
+let reviewState = null;
+let reviewBusy = false;
+let humanReviewDirty = false;
+const autoReviewGrades = new Set();
+
+function measureReviewHeader() {
+  reviewWorkspace.style.setProperty('--review-header-height', reviewHeader.getBoundingClientRect().height + 'px');
+}
+measureReviewHeader();
+new ResizeObserver(measureReviewHeader).observe(reviewHeader);
+
+function chartReviewGrades(source) {
+  const group = reviewWorkspace.querySelector('[data-chart-grades="' + source + '"]');
+  const grades = {};
+  for (const field of group.querySelectorAll('[data-chart-grade]')) {
+    const key = field.dataset.chartGrade;
+    const value = field.dataset.gradeValue || '';
+    if (value && value !== '待核') grades[key] = value;
+  }
+  return grades;
+}
+
+function comparisonGrades() {
+  const grades = chartReviewGrades('system');
+  const complete = reviewDimensions.every(key => {
+    const graded = key === 'sf_grade' ? ['1st', '2nd', '3rd'] : ['S', 'A', 'B', 'C'];
+    return graded.includes(grades[key]) || grades[key] === '不适用';
+  });
+  return complete ? grades : null;
+}
+
+function updateReviewButtons() {
+  for (const button of reviewFillButtons) {
+    button.disabled = !reviewState || reviewBusy || !Object.keys(chartReviewGrades(button.dataset.reviewFill)).length;
+  }
+}
+
+function updateReviewGradeDisplay() {
+  const system = chartReviewGrades('system');
+  let hasDifference = false;
+  for (const key of reviewDimensions) {
+    const field = reviewForm.elements[key];
+    const ref = document.getElementById('human-review-' + key.split('_')[0] + '-reference');
+    const differs = Boolean(field.value && system[key] && field.value !== system[key]);
+    field.title = field.selectedOptions[0]?.textContent.trim() || '';
+    field.parentElement.querySelector('.gt-review-select-value').textContent = field.value || '—';
+    ref.hidden = !differs;
+    if (differs) {
+      ref.querySelector('[data-system-grade]').textContent = system[key];
+      field.setAttribute('aria-describedby', ref.id);
+      hasDifference = true;
+    } else {
+      field.removeAttribute('aria-describedby');
+    }
+  }
+  document.getElementById('human-review-comparison').hidden = !hasDifference;
+}
+
+function updateReviewDraft() {
+  const saved = reviewState?.human;
+  humanReviewDirty = reviewDimensions.some(key => reviewForm.elements[key].value !== (saved?.[key] || ''))
+    || reviewForm.elements.reason.value.trim() !== (saved?.reason || '').trim();
+  updateReviewGradeDisplay();
+}
+
+function updateAnnotationReview(state) {
+  reviewState = state;
+  const status = document.getElementById('human-review-status');
+  status.dataset.state = state.status || '';
+  status.textContent = reviewStatusNames[state.status] || '未标注';
+  status.hidden = false;
+  document.getElementById('human-review-cutoff-warning').hidden =
+    !state.human || (state.review_cutoff === state.cutoff && (!state.review_entry ||
+      (state.review_entry.entry_sha === state.system_entry?.entry_sha &&
+       state.review_entry.input_sha === state.system_entry?.input_sha)));
+
+  autoReviewGrades.clear();
+  for (const key of reviewDimensions) setSavedGrade(reviewForm.elements[key], state.human?.[key]);
+  reviewForm.elements.reason.value = state.human?.reason || '';
+  updateReviewGradeDisplay();
+  updateReviewButtons();
+
+  document.getElementById('annotation-review-panel').hidden = !state.history.length;
+  const list = document.getElementById('annotation-review-history-list');
+  list.replaceChildren(...state.history.map(item => {
+    const entry = document.createElement('p');
+    entry.className = 'mt-2 whitespace-pre-wrap';
+    const grades = reviewDimensions.filter(key => item.human[key])
+      .map(key => key.split('_')[0].toUpperCase() + ' ' + item.human[key]);
+    entry.textContent = [formatTime(item.created_at), ...grades].join(' · ') +
+      (item.human.reason ? '\n人工说明 ' + item.human.reason : '') + '\n复核结论 ' + item.note;
+    return entry;
+  }));
+}
+
+function setReviewControls() {
+  reviewInputs.disabled = saveReview.disabled = clearReview.disabled = !reviewState || reviewBusy;
+  updateReviewButtons();
+}
+
+async function loadAnnotationReview() {
+  if (humanReviewDirty || reviewBusy) return;
+  const previous = reviewState;
+  const state = await api(reviewEndpoint);
+  if (reviewState === previous && !humanReviewDirty && !reviewBusy) {
+    updateAnnotationReview(state);
+    setReviewControls();
+  }
+}
+
+async function submitAnnotationReview(human) {
+  if (!reviewState || reviewBusy) return;
+  const hasReview = reviewDimensions.some(key => human[key]) || human.reason.trim();
+  const systemEntry = reviewState.system_entry ?? null;
+  if (hasReview && (systemEntry?.entry_sha !== displayedSystemEntry?.entry_sha ||
+                   systemEntry?.input_sha !== displayedSystemEntry?.input_sha)) {
+    showToast('系统评估入口已变化，请刷新后重新核对', 'error');
+    return;
+  }
+  const change = hasReview ? {
+    action:'compare', human, system_grades:comparisonGrades(), system_entry:systemEntry
+  } : {action:'clear'};
+  reviewBusy = true;
+  setReviewControls();
+  try {
+    const {revision, label_etag, cutoff} = reviewState;
+    const updated = await api(reviewEndpoint, {
+      method: 'POST',
+      body: JSON.stringify({revision, label_etag, cutoff, ...change})
+    });
+    humanReviewDirty = false;
+    updateAnnotationReview(updated);
+    showToast(hasReview ? '人工标注已保存 · ' + reviewStatusNames[updated.status] : '人工标注已清空');
+    await loadStockList();
+  } catch (error) {
+    showToast(error.message, 'error');
+  } finally {
+    reviewBusy = false;
+    setReviewControls();
+  }
+}
+
+reviewWorkspace.addEventListener('chartgradeschange', () => {
+  updateReviewButtons();
+  updateReviewGradeDisplay();
+});
+clearReview.addEventListener('click', () => {
+  autoReviewGrades.clear();
+  for (const key of reviewDimensions) setSavedGrade(reviewForm.elements[key], '');
+  reviewForm.elements.reason.value = '';
+  updateReviewDraft();
+});
+for (const button of reviewFillButtons) {
+  button.addEventListener('click', () => {
+    const grades = chartReviewGrades(button.dataset.reviewFill);
+    for (const key of reviewDimensions) setSavedGrade(reviewForm.elements[key], grades[key]);
+    autoReviewGrades.clear();
+    updateReviewDraft();
+    reviewForm.elements[reviewDimensions[0]].focus({preventScroll:true});
+  });
+}
+
+function updateReviewGradeDefaults(changedField) {
+  const index = reviewDimensions.indexOf(changedField.name);
+  if (index < 0) return;
+  autoReviewGrades.delete(changedField.name);
+  if (changedField.value === 'C') {
+    for (const key of reviewDimensions.slice(index + 1)) {
+      const field = reviewForm.elements[key];
+      if (!field.value) {
+        field.value = '不适用';
+        autoReviewGrades.add(key);
+      }
+    }
+  } else {
+    let afterC = false;
+    for (const key of reviewDimensions) {
+      const field = reviewForm.elements[key];
+      if (field.value === 'C') afterC = true;
+      if (!afterC && autoReviewGrades.delete(key)) field.value = '';
+    }
+  }
+}
+
+reviewForm.addEventListener('input', event => {
+  updateReviewGradeDefaults(event.target);
+  updateReviewDraft();
+});
+reviewForm.addEventListener('submit', event => {
+  event.preventDefault();
+  submitAnnotationReview(Object.fromEntries(new FormData(reviewForm)));
+});
+window.addEventListener('beforeunload', event => {
+  if (humanReviewDirty) event.preventDefault();
+});
+</script>

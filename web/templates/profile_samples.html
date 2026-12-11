@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}公开逐笔分布测量 · ZQ-Trade{% endblock %}
+{% block content %}
+<style>.profile-sample-page .page-help{margin:12px 0 20px}.profile-sample-page .card{background:white;border:1px solid #e5e7eb;border-radius:10px;padding:20px}.profile-sample-page label{font-size:14px}.profile-sample-page input,.profile-sample-page select{margin-top:6px;max-width:100%}</style>
+<div class="profile-sample-page">
+<h1 class="text-2xl font-bold">公开逐笔分布测量</h1>
+<p class="page-help">BNBUSDT · Binance Spot · 2024-01-01 UTC 日归档。用于验证真实逐笔计算链路，仅覆盖该交易场所；不能替代美股、港股、A股验收。峰值不等于质量通过，不生成交易提醒。</p>
+<a href="/research/intent" class="btn btn-ghost mb-4">返回意图标注</a>
+<div role="alert" id="error" class="text-red-600 mb-3"></div>
+<section class="card p-5"><form id="sample-form" class="flex flex-wrap gap-4 items-end">
+<label>测量类型<select id="kind" class="block"><option value="trade_price_volume">成交量分布（BNB数量）</option><option value="time_tpo">时间TPO（每时段价格接触次数）</option></select></label>
+<label>UTC起点<input id="start" type="datetime-local" value="2024-01-01T00:00" required class="block"></label>
+<label>UTC终点（不含）<input id="end" type="datetime-local" value="2024-01-02T00:00" required class="block"></label>
+<label>分箱原点<input id="anchor" type="text" value="0" required class="block"></label>
+<label>分箱宽度（USDT）<input id="width" type="text" value="1" required class="block"></label>
+<label>TPO时段（秒）<input id="period" type="number" value="1800" min="1" max="86400" required class="block"></label>
+<button type="submit" class="btn btn-primary">重算并保存新版本</button></form></section>
+<section class="card p-5 mt-4"><h2 class="font-bold">测量结果</h2><p id="summary" class="mt-3">尚未计算</p><p id="provenance" class="text-sm text-gray-500 mt-2"></p><div id="bins" class="mt-3"></div></section>
+<section class="card p-5 mt-4"><h2 class="font-bold">历史版本</h2><p class="page-help">范围、类型和参数改变后保存新版本，旧测量保留。各版本均未审核交易质量。</p><div id="versions" class="flex flex-wrap gap-2"></div></section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+function e(id){return document.getElementById(id)}
+function draw(x){let p=x.profile,m=p.manifest;e('kind').value=m.data_kind;e('start').value=new Date(m.range.start).toISOString().slice(0,16);e('end').value=new Date(m.range.end_exclusive).toISOString().slice(0,16);e('anchor').value=m.range.bin_anchor;e('width').value=m.range.bin_width;if(m.provenance.period_seconds)e('period').value=m.provenance.period_seconds;e('summary').textContent=(m.data_kind==='time_tpo'?'时间TPO：':'成交量分布：')+p.total+(m.data_kind==='time_tpo'?' 次时段价区接触':' BNB')+'；峰值价区 '+p.peaks.map(b=>b.low+'–'+b.high_exclusive).join('、')+' USDT；质量未审核。';e('provenance').textContent='归档 '+m.provenance.archive_records+' 笔；内部ID连续性 '+(m.sequence_status==='interior_ids_consecutive'?'已核验':'存在缺口')+'；仅单场所，边界完整性未独立证明。'+(m.data_kind==='time_tpo'?'TPO按成交观察计价区时段接触，不是连续停留秒数，不使用成交数量。':'')+' 保存于 '+x.created_at;e('bins').replaceChildren();let max=Math.max(...p.bins.map(b=>Number(b.value)));for(let b of p.bins.slice(0,64)){let row=document.createElement('div');row.style.cssText='display:flex;gap:12px;align-items:center;margin:5px 0';let l=document.createElement('span');l.style.width='100px';l.textContent=b.low+'–'+b.high_exclusive;let bar=document.createElement('span');bar.style.cssText='height:14px;background:#60a5fa;width:'+(max?Number(b.value)/max*250:0)+'px';let v=document.createElement('span');v.textContent=b.value;row.append(l,bar,v);e('bins').append(row)}if(p.bins.length>64){let note=document.createElement('p');note.textContent='页面展示前64个价区；完整结果保留在分布证据中。';e('bins').append(note)}}
+async function historyList(){let rows=await api('/api/research/intent/profile-samples');e('versions').replaceChildren();for(let r of rows){let request=JSON.parse(r.request_json),b=document.createElement('button');b.className='btn btn-ghost btn-sm';b.textContent=(request.data_kind==='time_tpo'?'时间TPO':'成交量')+' · '+request.range.start+' → '+request.range.end_exclusive+' · 宽度 '+request.range.bin_width+' · '+r.created_at;b.onclick=async()=>{try{draw(await api('/api/research/intent/profile-samples/'+r.id))}catch(err){e('error').textContent=err.message}};e('versions').append(b)}}
+e('sample-form').onsubmit=async event=>{event.preventDefault();e('error').textContent='';let button=event.submitter;button.disabled=true;try{let x=await api('/api/research/intent/profile-samples',{method:'POST',body:JSON.stringify({data_kind:e('kind').value,period_seconds:+e('period').value,range:{start:e('start').value+'Z',end_exclusive:e('end').value+'Z',cutoff:'2024-01-02T00:00:00Z',bin_anchor:e('anchor').value,bin_width:e('width').value}})});draw(x);await historyList()}catch(err){e('error').textContent=err.message}finally{button.disabled=false}};
+historyList().catch(err=>e('error').textContent=err.message);
+</script>
+{% endblock %}

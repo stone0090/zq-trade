@@ -1,0 +1,4873 @@
+{
+  "not_imported": true,
+  "all_four_target_indexes_complete": false,
+  "included_indexes": [
+    "hsi",
+    "hstech",
+    "csi500"
+  ],
+  "excluded_target_index": "sp500",
+  "securities": [
+    {
+      "market": "HK",
+      "code": "00001",
+      "name": "CKH HOLDINGS",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00002",
+      "name": "CLP HOLDINGS",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00003",
+      "name": "HK & CHINA GAS",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00005",
+      "name": "HSBC HOLDINGS",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00006",
+      "name": "POWER ASSETS",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00012",
+      "name": "HENDERSON LAND",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00016",
+      "name": "SHK PPT",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00027",
+      "name": "GALAXY ENT",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00066",
+      "name": "MTR CORPORATION",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00101",
+      "name": "HANG LUNG PPT",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00175",
+      "name": "GEELY AUTO",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00241",
+      "name": "ALI HEALTH",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00267",
+      "name": "CITIC",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00285",
+      "name": "BYD ELECTRONIC",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00288",
+      "name": "WH GROUP",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00291",
+      "name": "CHINA RES BEER",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00300",
+      "name": "MIDEA GROUP",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00316",
+      "name": "OOIL",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00322",
+      "name": "TINGYI",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00386",
+      "name": "SINOPEC CORP",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00388",
+      "name": "HKEX",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00669",
+      "name": "TECHTRONIC IND",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00688",
+      "name": "CHINA OVERSEAS",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00700",
+      "name": "TENCENT",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00728",
+      "name": "CHINA TELECOM",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00762",
+      "name": "CHINA UNICOM",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00823",
+      "name": "LINK REIT",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00836",
+      "name": "CHINA RES POWER",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00857",
+      "name": "PETROCHINA",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00868",
+      "name": "XINYI GLASS",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00883",
+      "name": "CNOOC",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00939",
+      "name": "CCB",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00941",
+      "name": "CHINA MOBILE",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00960",
+      "name": "LONGFOR GROUP",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00968",
+      "name": "XINYI SOLAR",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00981",
+      "name": "SMIC",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00992",
+      "name": "LENOVO GROUP",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01024",
+      "name": "KUAISHOU - W",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01038",
+      "name": "CKI HOLDINGS",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01044",
+      "name": "HENGAN INT'L",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01088",
+      "name": "CHINA SHENHUA",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01093",
+      "name": "CSPC PHARMA",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01099",
+      "name": "SINOPHARM",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01109",
+      "name": "CHINA RES LAND",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01113",
+      "name": "CK ASSET",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01177",
+      "name": "SBP GROUP",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01209",
+      "name": "CHINA RES MIXC",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01211",
+      "name": "BYD COMPANY",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01299",
+      "name": "AIA",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01347",
+      "name": "HUA HONG GRACE",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01378",
+      "name": "CHINAHONGQIAO",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01398",
+      "name": "ICBC",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01519",
+      "name": "J&T EXPRESS - W",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01801",
+      "name": "INNOVENT BIO",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01810",
+      "name": "XIAOMI - W",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01876",
+      "name": "BUD APAC",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01928",
+      "name": "SANDS CHINA LTD",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01929",
+      "name": "CHOW TAI FOOK",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01997",
+      "name": "WHARF REIC",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02015",
+      "name": "LI AUTO - W",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02020",
+      "name": "ANTA SPORTS",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02057",
+      "name": "ZTO EXPRESS - W",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02269",
+      "name": "WUXI BIO",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02313",
+      "name": "SHENZHOU INTL",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02318",
+      "name": "PING AN",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02319",
+      "name": "MENGNIU DAIRY",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02331",
+      "name": "LI NING",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02338",
+      "name": "WEICHAI POWER",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02359",
+      "name": "WUXI APPTEC",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02382",
+      "name": "SUNNY OPTICAL",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02388",
+      "name": "BOC HONG KONG",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02600",
+      "name": "CHALCO",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02618",
+      "name": "JD LOGISTICS",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02628",
+      "name": "CHINA LIFE",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02688",
+      "name": "ENN ENERGY",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02899",
+      "name": "ZIJIN MINING",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "03690",
+      "name": "MEITUAN - W",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "03692",
+      "name": "HANSOH PHARMA",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "03750",
+      "name": "CATL",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "03968",
+      "name": "CM BANK",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "03988",
+      "name": "BANK OF CHINA",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "03993",
+      "name": "CMOC",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "06160",
+      "name": "BEONE MEDICINES",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "06181",
+      "name": "LAOPU GOLD",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "06618",
+      "name": "JD HEALTH",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "06690",
+      "name": "HAIER SMARTHOME",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "06862",
+      "name": "HAIDILAO",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "09618",
+      "name": "JD - SW",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "09633",
+      "name": "NONGFU SPRING",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "09888",
+      "name": "BIDU - W",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "09901",
+      "name": "NEW ORIENTAL - S",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "09961",
+      "name": "TRIP.COM - S",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "09988",
+      "name": "BABA - W",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "09992",
+      "name": "POP MART",
+      "memberships": [
+        "hsi"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "09999",
+      "name": "NTES",
+      "memberships": [
+        "hsi",
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00020",
+      "name": "SENSETIME - W",
+      "memberships": [
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "00100",
+      "name": "MINIMAX - W",
+      "memberships": [
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "01698",
+      "name": "TME - SW",
+      "memberships": [
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "02513",
+      "name": "Z.AI",
+      "memberships": [
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "09626",
+      "name": "BILIBILI - W",
+      "memberships": [
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "09660",
+      "name": "HORIZONROBOT - W",
+      "memberships": [
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "09863",
+      "name": "LEAPMOTOR",
+      "memberships": [
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "09866",
+      "name": "NIO - SW",
+      "memberships": [
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "09868",
+      "name": "XPENG - W",
+      "memberships": [
+        "hstech"
+      ]
+    },
+    {
+      "market": "HK",
+      "code": "09903",
+      "name": "ILUVATAR COREX",
+      "memberships": [
+        "hstech"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000009",
+      "name": "中国宝安",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000021",
+      "name": "深科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000027",
+      "name": "深圳能源",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000032",
+      "name": "深桑达A",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000034",
+      "name": "神州数码",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000039",
+      "name": "中集集团",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000050",
+      "name": "深天马A",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000060",
+      "name": "中金岭南",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000062",
+      "name": "深圳华强",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000088",
+      "name": "盐田港",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000155",
+      "name": "川能动力",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000400",
+      "name": "许继电气",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000415",
+      "name": "渤海租赁",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000423",
+      "name": "东阿阿胶",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000429",
+      "name": "粤高速A",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000513",
+      "name": "丽珠集团",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000519",
+      "name": "中兵红箭",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000528",
+      "name": "柳工",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000537",
+      "name": "绿发电力",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000539",
+      "name": "粤电力A",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000559",
+      "name": "万向钱潮",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000582",
+      "name": "北部湾港",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000591",
+      "name": "太阳能",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000598",
+      "name": "兴蓉环境",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000623",
+      "name": "吉林敖东",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000629",
+      "name": "钒钛股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000661",
+      "name": "长春高新",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000683",
+      "name": "博源化工",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000703",
+      "name": "恒逸石化",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000709",
+      "name": "河钢股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000723",
+      "name": "美锦能源",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000728",
+      "name": "国元证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000729",
+      "name": "燕京啤酒",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000733",
+      "name": "振华科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000737",
+      "name": "北方铜业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000738",
+      "name": "航发控制",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000739",
+      "name": "普洛药业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000750",
+      "name": "国海证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000783",
+      "name": "长江证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000785",
+      "name": "居然智家",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000786",
+      "name": "北新建材",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000800",
+      "name": "一汽解放",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000825",
+      "name": "太钢不锈",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000830",
+      "name": "鲁西化工",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000831",
+      "name": "中国稀土",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000878",
+      "name": "云南铜业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000883",
+      "name": "湖北能源",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000887",
+      "name": "中鼎股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000893",
+      "name": "亚钾国际",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000898",
+      "name": "鞍钢股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000921",
+      "name": "海信家电",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000932",
+      "name": "华菱钢铁",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000937",
+      "name": "冀中能源",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000951",
+      "name": "中国重汽",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000959",
+      "name": "首钢股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000960",
+      "name": "锡业股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000967",
+      "name": "盈峰环境",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000983",
+      "name": "山西焦煤",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000987",
+      "name": "越秀资本",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "000997",
+      "name": "新 大 陆",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "001203",
+      "name": "大中矿业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "001221",
+      "name": "悍高集团",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "001286",
+      "name": "陕西能源",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "001309",
+      "name": "德明利",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "001386",
+      "name": "马可波罗",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "001389",
+      "name": "广合科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "001696",
+      "name": "宗申动力",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002007",
+      "name": "华兰生物",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002008",
+      "name": "大族激光",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002025",
+      "name": "航天电器",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002032",
+      "name": "苏泊尔",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002044",
+      "name": "美年健康",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002056",
+      "name": "横店东磁",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002064",
+      "name": "华峰化学",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002065",
+      "name": "东华软件",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002078",
+      "name": "太阳纸业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002085",
+      "name": "万丰奥威",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002120",
+      "name": "韵达股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002126",
+      "name": "银轮股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002130",
+      "name": "沃尔核材",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002131",
+      "name": "利欧股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002138",
+      "name": "顺络电子",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002152",
+      "name": "广电运通",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002153",
+      "name": "石基信息",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002155",
+      "name": "湖南黄金",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002157",
+      "name": "正邦科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002185",
+      "name": "华天科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002195",
+      "name": "岩山科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002203",
+      "name": "海亮股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002223",
+      "name": "鱼跃医疗",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002244",
+      "name": "滨江集团",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002252",
+      "name": "上海莱士",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002261",
+      "name": "拓维信息",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002262",
+      "name": "恩华药业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002265",
+      "name": "建设工业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002266",
+      "name": "浙富控股",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002271",
+      "name": "东方雨虹",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002273",
+      "name": "水晶光电",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002281",
+      "name": "光迅科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002299",
+      "name": "圣农发展",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002312",
+      "name": "川发龙蟒",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002318",
+      "name": "久立特材",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002335",
+      "name": "科华数据",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002340",
+      "name": "格林美",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002402",
+      "name": "和而泰",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002407",
+      "name": "多氟多",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002409",
+      "name": "雅克科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002410",
+      "name": "广联达",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002414",
+      "name": "高德红外",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002423",
+      "name": "中粮资本",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002429",
+      "name": "兆驰股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002430",
+      "name": "杭氧股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002432",
+      "name": "九安医疗",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002436",
+      "name": "兴森科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002444",
+      "name": "巨星科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002461",
+      "name": "珠江啤酒",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002465",
+      "name": "海格通信",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002472",
+      "name": "双环传动",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002487",
+      "name": "大金重工",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002500",
+      "name": "山西证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002508",
+      "name": "老板电器",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002517",
+      "name": "恺英网络",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002568",
+      "name": "百润股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002583",
+      "name": "海能达",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002601",
+      "name": "龙佰集团",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002603",
+      "name": "以岭药业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002608",
+      "name": "江苏国信",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002624",
+      "name": "完美世界",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002670",
+      "name": "国盛证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002673",
+      "name": "西部证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002683",
+      "name": "广东宏大",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002738",
+      "name": "中矿资源",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002739",
+      "name": "儒意电影",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002756",
+      "name": "永兴材料",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002773",
+      "name": "康弘药业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002797",
+      "name": "第一创业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002812",
+      "name": "恩捷股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002821",
+      "name": "凯莱英",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002831",
+      "name": "裕同科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002841",
+      "name": "视源股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002850",
+      "name": "科达利",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002851",
+      "name": "麦格米特",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002926",
+      "name": "华西证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002939",
+      "name": "长城证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002945",
+      "name": "华林证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002966",
+      "name": "苏州银行",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "002984",
+      "name": "森麒麟",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "003021",
+      "name": "兆威机电",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "003022",
+      "name": "联泓新科",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "003031",
+      "name": "中瓷电子",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "003035",
+      "name": "南网能源",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300001",
+      "name": "特锐德",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300002",
+      "name": "神州泰岳",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300003",
+      "name": "乐普医疗",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300012",
+      "name": "华测检测",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300017",
+      "name": "网宿科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300024",
+      "name": "机器人",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300037",
+      "name": "新宙邦",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300054",
+      "name": "鼎龙股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300058",
+      "name": "蓝色光标",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300073",
+      "name": "当升科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300100",
+      "name": "双林股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300115",
+      "name": "长盈精密",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300136",
+      "name": "信维通信",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300140",
+      "name": "节能环境",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300142",
+      "name": "沃森生物",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300144",
+      "name": "宋城演艺",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300146",
+      "name": "汤臣倍健",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300207",
+      "name": "欣旺达",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300223",
+      "name": "君正股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300285",
+      "name": "国瓷材料",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300339",
+      "name": "润和软件",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300346",
+      "name": "南大光电",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300373",
+      "name": "扬杰科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300383",
+      "name": "光环新网",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300390",
+      "name": "天华新能",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300395",
+      "name": "菲利华",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300432",
+      "name": "富临精工",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300454",
+      "name": "深信服",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300458",
+      "name": "全志科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300474",
+      "name": "景嘉微",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300475",
+      "name": "香农芯创",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300487",
+      "name": "蓝晓科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300496",
+      "name": "中科创达",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300548",
+      "name": "长芯博创",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300558",
+      "name": "贝达药业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300567",
+      "name": "精测电子",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300570",
+      "name": "太辰光",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300604",
+      "name": "长川科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300620",
+      "name": "光库科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300623",
+      "name": "捷捷微电",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300627",
+      "name": "华测导航",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300666",
+      "name": "江丰电子",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300676",
+      "name": "华大基因",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300677",
+      "name": "英科医疗",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300679",
+      "name": "电连技术",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300699",
+      "name": "光威复材",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300718",
+      "name": "长盛轴承",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300724",
+      "name": "捷佳伟创",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300735",
+      "name": "光弘科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300748",
+      "name": "金力永磁",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300751",
+      "name": "迈为股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300757",
+      "name": "罗博特科",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300759",
+      "name": "康龙化成",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300763",
+      "name": "锦浪科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300857",
+      "name": "协创数据",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300888",
+      "name": "稳健医疗",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300919",
+      "name": "中伟新材",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300953",
+      "name": "震裕科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300957",
+      "name": "贝泰妮",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "300972",
+      "name": "万辰集团",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "301200",
+      "name": "大族数控",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "301301",
+      "name": "川宁生物",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "301358",
+      "name": "湖南裕能",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "301377",
+      "name": "鼎泰高科",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "301498",
+      "name": "乖宝宠物",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "301526",
+      "name": "国际复材",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "301536",
+      "name": "星宸科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "301606",
+      "name": "绿联科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "301611",
+      "name": "珂玛科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600004",
+      "name": "白云机场",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600008",
+      "name": "首创环保",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600021",
+      "name": "上海电力",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600032",
+      "name": "浙江新能",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600038",
+      "name": "中直股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600060",
+      "name": "海信视像",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600062",
+      "name": "华润双鹤",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600095",
+      "name": "湘财股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600098",
+      "name": "广州发展",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600100",
+      "name": "同方股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600105",
+      "name": "永鼎股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600109",
+      "name": "国金证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600126",
+      "name": "杭钢股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600131",
+      "name": "国网信通",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600132",
+      "name": "重庆啤酒",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600141",
+      "name": "兴发集团",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600143",
+      "name": "金发科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600153",
+      "name": "建发股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600157",
+      "name": "永泰能源",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600161",
+      "name": "天坛生物",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600166",
+      "name": "福田汽车",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600170",
+      "name": "上海建工",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600171",
+      "name": "上海贝岭",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600177",
+      "name": "雅戈尔",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600208",
+      "name": "衢州发展",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600256",
+      "name": "广汇能源",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600282",
+      "name": "南钢股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600292",
+      "name": "电投水电",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600295",
+      "name": "鄂尔多斯",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600298",
+      "name": "安琪酵母",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600299",
+      "name": "安迪苏",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600312",
+      "name": "平高电气",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600316",
+      "name": "洪都航空",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600329",
+      "name": "达仁堂",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600332",
+      "name": "白云山",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600339",
+      "name": "中油工程",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600348",
+      "name": "华阳股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600350",
+      "name": "山东高速",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600352",
+      "name": "浙江龙盛",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600363",
+      "name": "ST联光",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600369",
+      "name": "西南证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600377",
+      "name": "宁沪高速",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600378",
+      "name": "昊华科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600380",
+      "name": "健康元",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600390",
+      "name": "五矿资本",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600392",
+      "name": "盛和资源",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600398",
+      "name": "海澜之家",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600435",
+      "name": "北方导航",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600483",
+      "name": "福能股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600486",
+      "name": "扬农化工",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600497",
+      "name": "驰宏锌锗",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600498",
+      "name": "烽火通信",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600499",
+      "name": "科达制造",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600511",
+      "name": "国药股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600516",
+      "name": "方大炭素",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600517",
+      "name": "国网英大",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600521",
+      "name": "华海药业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600535",
+      "name": "天士力",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600536",
+      "name": "中国软件",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600546",
+      "name": "山煤国际",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600562",
+      "name": "国睿科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600563",
+      "name": "法拉电子",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600566",
+      "name": "济川药业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600578",
+      "name": "京能电力",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600582",
+      "name": "天地科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600583",
+      "name": "海油工程",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600595",
+      "name": "中孚实业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600598",
+      "name": "北大荒",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600601",
+      "name": "方正科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600602",
+      "name": "云赛智联",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600606",
+      "name": "绿地控股",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600637",
+      "name": "东方明珠",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600642",
+      "name": "申能股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600655",
+      "name": "豫园股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600663",
+      "name": "陆家嘴",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600685",
+      "name": "中船防务",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600688",
+      "name": "上海石化",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600699",
+      "name": "均胜电子",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600704",
+      "name": "物产中大",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600707",
+      "name": "彩虹股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600711",
+      "name": "盛屯矿业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600737",
+      "name": "中粮糖业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600754",
+      "name": "锦江酒店",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600763",
+      "name": "通策医疗",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600764",
+      "name": "中国海防",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600765",
+      "name": "中航重机",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600801",
+      "name": "华新建材",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600808",
+      "name": "马钢股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600816",
+      "name": "建元信托",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600820",
+      "name": "隧道股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600848",
+      "name": "上海临港",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600862",
+      "name": "中航高科",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600863",
+      "name": "华能蒙电",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600871",
+      "name": "石化油服",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600873",
+      "name": "梅花生物",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600879",
+      "name": "航天电子",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600884",
+      "name": "杉杉股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600885",
+      "name": "宏发股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600901",
+      "name": "江苏金租",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600906",
+      "name": "财达证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600909",
+      "name": "华安证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600927",
+      "name": "永安期货",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600967",
+      "name": "内蒙一机",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600968",
+      "name": "海油发展",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600970",
+      "name": "中材国际",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600977",
+      "name": "中国电影",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600985",
+      "name": "淮北矿业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600988",
+      "name": "赤峰黄金",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600995",
+      "name": "南网储能",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "600998",
+      "name": "九州通",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601000",
+      "name": "唐山港",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601001",
+      "name": "晋控煤业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601016",
+      "name": "节能风电",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601019",
+      "name": "山东出版",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601098",
+      "name": "中南传媒",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601099",
+      "name": "太平洋",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601106",
+      "name": "中国一重",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601108",
+      "name": "财通证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601112",
+      "name": "振石股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601118",
+      "name": "海南橡胶",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601128",
+      "name": "常熟银行",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601139",
+      "name": "深圳燃气",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601155",
+      "name": "新城控股",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601156",
+      "name": "东航物流",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601162",
+      "name": "天风证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601179",
+      "name": "中国西电",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601198",
+      "name": "东兴证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601212",
+      "name": "白银有色",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601216",
+      "name": "君正集团",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601228",
+      "name": "广州港",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601233",
+      "name": "桐昆股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601236",
+      "name": "红塔证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601298",
+      "name": "青岛港",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601399",
+      "name": "国机重装",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601555",
+      "name": "东吴证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601567",
+      "name": "三星电气",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601577",
+      "name": "长沙银行",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601598",
+      "name": "中国外运",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601608",
+      "name": "中信重工",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601611",
+      "name": "中国核建",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601615",
+      "name": "明阳智能",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601665",
+      "name": "齐鲁银行",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601666",
+      "name": "平煤股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601696",
+      "name": "中银证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601699",
+      "name": "潞安环能",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601717",
+      "name": "中创智领",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601799",
+      "name": "星宇股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601808",
+      "name": "中海油服",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601865",
+      "name": "福莱特",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601866",
+      "name": "中远海发",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601869",
+      "name": "长飞光纤",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601880",
+      "name": "辽港股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601928",
+      "name": "凤凰传媒",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601958",
+      "name": "金钼股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601966",
+      "name": "玲珑轮胎",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601990",
+      "name": "南京证券",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601991",
+      "name": "大唐发电",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "601997",
+      "name": "贵阳银行",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603000",
+      "name": "人民网",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603049",
+      "name": "中策橡胶",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603077",
+      "name": "和邦生物",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603087",
+      "name": "甘李药业",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603092",
+      "name": "德力佳",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603119",
+      "name": "浙江荣泰",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603129",
+      "name": "春风动力",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603156",
+      "name": "养元饮品",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603160",
+      "name": "汇顶科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603175",
+      "name": "超颖电子",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603179",
+      "name": "新泉股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603225",
+      "name": "新凤鸣",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603233",
+      "name": "大参林",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603256",
+      "name": "宏和科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603290",
+      "name": "斯达半导",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603298",
+      "name": "杭叉集团",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603308",
+      "name": "应流股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603338",
+      "name": "浙江鼎力",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603341",
+      "name": "龙旗科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603345",
+      "name": "安井食品",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603379",
+      "name": "三美股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603444",
+      "name": "吉比特",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603486",
+      "name": "科沃斯",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603529",
+      "name": "爱玛科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603565",
+      "name": "中谷物流",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603568",
+      "name": "伟明环保",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603589",
+      "name": "口子窖",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603596",
+      "name": "伯特利",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603605",
+      "name": "珀莱雅",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603606",
+      "name": "东方电缆",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603650",
+      "name": "彤程新材",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603658",
+      "name": "安图生物",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603659",
+      "name": "璞泰来",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603688",
+      "name": "石英股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603699",
+      "name": "纽威股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603728",
+      "name": "鸣志电器",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603737",
+      "name": "三棵树",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603766",
+      "name": "隆鑫通用",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603786",
+      "name": "科博达",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603806",
+      "name": "福斯特",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603816",
+      "name": "顾家家居",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603833",
+      "name": "欧派家居",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603858",
+      "name": "步长制药",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603885",
+      "name": "吉祥航空",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603899",
+      "name": "晨光股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603920",
+      "name": "世运电路",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603939",
+      "name": "益丰药房",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "603979",
+      "name": "金诚信",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "605358",
+      "name": "立昂微",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "605589",
+      "name": "圣泉集团",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688002",
+      "name": "睿创微纳",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688017",
+      "name": "绿的谐波",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688018",
+      "name": "乐鑫科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688019",
+      "name": "安集科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688027",
+      "name": "国盾量子",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688037",
+      "name": "芯源微",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688052",
+      "name": "纳芯微",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688065",
+      "name": "凯赛生物",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688099",
+      "name": "晶晨股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688114",
+      "name": "华大智造",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688120",
+      "name": "华海清科",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688122",
+      "name": "西部超导",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688166",
+      "name": "博瑞医药",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688169",
+      "name": "石头科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688172",
+      "name": "燕东微",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688180",
+      "name": "君实生物",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688187",
+      "name": "时代电气",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688188",
+      "name": "柏楚电子",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688192",
+      "name": "迪哲医药",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688200",
+      "name": "华峰测控",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688213",
+      "name": "思特威",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688220",
+      "name": "翱捷科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688234",
+      "name": "天岳先进",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688235",
+      "name": "百济神州",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688248",
+      "name": "南网科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688266",
+      "name": "泽璟制药",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688278",
+      "name": "特宝生物",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688281",
+      "name": "华秦科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688295",
+      "name": "中复神鹰",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688297",
+      "name": "中无人机",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688301",
+      "name": "奕瑞科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688313",
+      "name": "仕佳光子",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688318",
+      "name": "财富趋势",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688322",
+      "name": "奥比中光",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688331",
+      "name": "荣昌生物",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688336",
+      "name": "三生国健",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688343",
+      "name": "云天励飞",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688347",
+      "name": "华虹宏力",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688349",
+      "name": "三一重能",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688361",
+      "name": "中科飞测",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688363",
+      "name": "华熙生物",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688375",
+      "name": "国博电子",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688385",
+      "name": "复旦微电",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688387",
+      "name": "信科移动",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688411",
+      "name": "海博思创",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688425",
+      "name": "铁建重工",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688469",
+      "name": "芯联集成",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688475",
+      "name": "萤石网络",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688498",
+      "name": "源杰科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688520",
+      "name": "神州细胞",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688538",
+      "name": "和辉光电",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688561",
+      "name": "奇安信",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688563",
+      "name": "航材股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688568",
+      "name": "中科星图",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688578",
+      "name": "艾力斯",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688582",
+      "name": "芯动联科",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688599",
+      "name": "天合光能",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688608",
+      "name": "恒玄科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688615",
+      "name": "合合信息",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688617",
+      "name": "惠泰医疗",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688629",
+      "name": "华丰科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688676",
+      "name": "金盘科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688692",
+      "name": "达梦数据",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688702",
+      "name": "盛科通信",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688708",
+      "name": "佳驰科技",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688709",
+      "name": "成都华微",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688728",
+      "name": "格科微",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688772",
+      "name": "珠海冠宇",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688777",
+      "name": "中控技术",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688778",
+      "name": "厦钨新能",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "688819",
+      "name": "天能股份",
+      "memberships": [
+        "csi500"
+      ]
+    },
+    {
+      "market": "CN",
+      "code": "689009",
+      "name": "九号公司",
+      "memberships": [
+        "csi500"
+      ]
+    }
+  ],
+  "quote_mapping_verified": false
+}

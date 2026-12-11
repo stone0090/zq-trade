@@ -1,0 +1,11 @@
+{% macro grade_options(dim, placeholder, legacy=false) %}
+<option value="">{{ placeholder }}</option>
+{% for grade in (['1st', '2nd', '3rd'] if dim == 'sf' else ['S', 'A', 'B', 'C']) %}
+<option value="{{ grade }}">{{ 'C（不满足）' if grade == 'C' and not legacy else grade }}</option>
+{% endfor %}
+{% if legacy %}
+<option>待定</option><option>不适用</option><option>未形成</option><option>证据不足</option>
+{% elif dim != 'dl' %}
+<option>不适用</option>
+{% endif %}
+{% endmacro %}

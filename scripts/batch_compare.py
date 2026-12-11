@@ -1,15 +1,16 @@
 """
 批量对比脚本：人工标注 vs 算法输出
 
-读取 data/labeled_cases.csv，逐个运行六维分析，输出对比表。
+旧CSV批量入口已停用：CSV不含可验证的原始方向和历史输入绑定。
+run_one仅保留通用长向诊断函数，不作为老师GT比较或正式正确率依据。
 """
 import sys
-import csv
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from core import fetch_kline, detect_market, run_full_analysis, AnalyzerConfig, GradeScore, ReleaseLevel
+from core.analyzer.scorer import validate_analysis_direction
 
 
 def grade_str(score) -> str:
@@ -21,8 +22,10 @@ def grade_str(score) -> str:
     return str(score)
 
 
-def run_one(symbol: str, end_date: str):
+def run_one(symbol: str, end_date: str, *, direction='long'):
     """运行单个案例，返回各维度结果字典"""
+    validate_analysis_direction(direction)
+    market = detect_market(symbol)
     try:
         df = fetch_kline(symbol=symbol, end_date=end_date, bars=300)
     except Exception as e:
@@ -32,8 +35,9 @@ def run_one(symbol: str, end_date: str):
         return {'error': '数据为空'}
 
     config = AnalyzerConfig()
-    card = run_full_analysis(df, symbol=symbol, config=config)
-    card.market = detect_market(symbol)
+    card = run_full_analysis(df, symbol=symbol, config=config, market=market,
+                             direction=direction)
+    card.market = market
 
     result = {
         'DL': grade_str(card.dl_result.score) if card.dl_result else 'F',
@@ -96,7 +100,7 @@ def run_one(symbol: str, end_date: str):
     if card.dn_result:
         dn = card.dn_result
         if dn.pending:
-            result['DN'] = 'C'
+            result['DN'] = '待定'
             result['DN_detail'] = '待定'
         else:
             result['DN'] = grade_str(dn.score)
@@ -112,85 +116,11 @@ def run_one(symbol: str, end_date: str):
     return result
 
 
-def main():
-    cases_file = Path(__file__).parent / 'data' / 'labeled_cases.csv'
-    with open(cases_file, 'r', encoding='utf-8') as f:
-        reader = csv.DictReader(f)
-        cases = list(reader)
-
-    print(f"共 {len(cases)} 个案例\n")
-    print("=" * 120)
-
-    results = []
-    for i, case in enumerate(cases):
-        symbol = case['symbol']
-        end_date = case['end_date']
-        print(f"\n[{i+1}/{len(cases)}] {symbol} @ {end_date}")
-        print("-" * 80)
-
-        # Rate limit: pause between fetches
-        if i > 0:
-            import time
-            time.sleep(2)
-
-        algo = run_one(symbol, end_date)
-
-        if 'error' in algo:
-            print(f"  ERROR: {algo['error']}")
-            results.append({'symbol': symbol, 'end_date': end_date, 'error': algo['error']})
-            continue
-
-        # 对比输出
-        dims = ['DL', 'PT', 'LK', 'SF', 'TY', 'DN']
-        print(f"  {'维度':<6} {'人工':<6} {'算法':<6} {'匹配':<6} 算法详情")
-        print(f"  {'-'*70}")
-        mismatches = []
-        for dim in dims:
-            human = case.get(dim, '?')
-            algo_val = algo.get(dim, '?')
-            match = 'OK' if human == algo_val or human == '?' else 'XX'
-            detail = algo.get(f'{dim}_detail', '')
-            print(f"  {dim:<6} {human:<6} {algo_val:<6} {match:<6} {detail}")
-            if match == 'XX':
-                mismatches.append(f"{dim}: 人工{human} vs 算法{algo_val}")
-
-        print(f"\n  人工判断: {case.get('verdict', '')} | {case.get('reason', '')}")
-        print(f"  算法结论: {algo.get('verdict', '')}")
-        if mismatches:
-            print(f"  >>> 偏差: {'; '.join(mismatches)}")
-        else:
-            print(f"  >>> 全部匹配")
-
-        results.append({
-            'symbol': symbol, 'end_date': end_date,
-            'mismatches': mismatches, 'algo': algo, 'human': case
-        })
-
-    # 汇总
-    print("\n" + "=" * 120)
-    print("偏差汇总")
-    print("=" * 120)
-
-    dim_miss = {d: [] for d in ['DL', 'PT', 'LK', 'SF', 'TY', 'DN']}
-    for r in results:
-        if 'error' in r:
-            continue
-        for mm in r.get('mismatches', []):
-            dim = mm.split(':')[0]
-            if dim in dim_miss:
-                dim_miss[dim].append(f"{r['symbol']}: {mm}")
-
-    for dim, items in dim_miss.items():
-        if items:
-            print(f"\n{dim} 偏差 ({len(items)}个):")
-            for item in items:
-                print(f"  - {item}")
-        else:
-            print(f"\n{dim}: 全部匹配")
-
-    total = len([r for r in results if 'error' not in r])
-    total_mm = sum(1 for r in results if r.get('mismatches'))
-    print(f"\n总计: {total}个案例, {total_mm}个存在偏差")
+def main(*, direction='long'):
+    validate_analysis_direction(direction)
+    raise ValueError(
+        '旧CSV投影缺少逐例来源、方向和决策截止证据，禁止重新取数计算GT一致率；'
+        '请使用现有GT冻结输入与来源资格核验路径')
 
 
 if __name__ == '__main__':

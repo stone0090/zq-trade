@@ -1,0 +1,37 @@
+<script>
+function gtLibraryDetail(row) {
+  return row.testDetail || '/stocks/' + encodeURIComponent(row.id) + '?from_page=stocks';
+}
+
+async function loadGTRows() {
+  const params = new URLSearchParams({
+    include_test: 'true', page_size: '100', sort_field: 'kline_end_time', sort_order: 'desc'
+  });
+  const saved = JSON.parse(sessionStorage.getItem('stockFilter') || '{}') || {};
+  for (const key of ['tag','exclude_tag','label_status','market','search','rating_source','human_unlabeled','dl','pt','lk','sf','ty','dn']) {
+    if (saved[key]) params.set(key, saved[key]);
+  }
+  if (!saved.human_unlabeled && saved.human_below_standard === 'true') {
+    params.set('human_unlabeled','true');
+  }
+  const rows = [];
+  for (let page = 1; ; page++) {
+    params.set('page',page);
+    const data = await api('/api/stocks?' + params.toString());
+    rows.push(...data.items);
+    if (page >= data.total_pages) return rows;
+  }
+}
+
+function gtAdjacent(rows, id, cutoff, offset) {
+  const index = rows.findIndex(row => row.id === id);
+  if (index !== -1) return rows[index + offset];
+  if (!cutoff) return null;
+  const next = rows.findIndex(row => {
+    const time = row.kline_end_time || '';
+    return time < cutoff || (time === cutoff && row.id > id);
+  });
+  const gap = next === -1 ? rows.length : next;
+  return rows[gap + (offset < 0 ? -1 : 0)];
+}
+</script>
