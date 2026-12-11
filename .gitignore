@@ -84,3 +84,6 @@ logs/
 /data/gt-quality-review.json
 /web/static/reports/
 /web/static/gt-quality-scope.json
+
+/data/rating_bundle/
+/data/rating_models/

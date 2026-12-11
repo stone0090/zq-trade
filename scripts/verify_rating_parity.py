@@ -1,5 +1,7 @@
 """Read-only golden replay; never installs or writes a rating."""
 import argparse
+from concurrent.futures import ThreadPoolExecutor
+import os
 from contextlib import closing
 import json
 from pathlib import Path
@@ -8,6 +10,8 @@ import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 RELEASE = 'e8376b032a7d0ab0f42b98c2c9938b1eab529abcf2e482d7002196b68d82feab'
 STAGE = Path('/Users/stone/Documents/Work/交易体系研究/协调/20261129_GT正式DN/20261209_GT联合整理结构/第四阶段/structure-verify-confirmed-history-before-reranking/stage/scripts/gt_rating_dn.py')
 SPECIAL = ('platform_recovery', 'platform_short_window', 'reentered_parent', 'platform_prelaunch',
@@ -109,10 +113,54 @@ def run_worker(worker, value, allow_drift=True, trace=False, installation_only=F
     return json.loads(result.stdout)
 
 
+def run_direct(worker, value, allow=True):
+    env = os.environ.copy()
+    if not allow:
+        env['ZQ_RATING_STRICT_MANIFEST'] = '1'
+    result = subprocess.run([sys.executable, '-I', '-B', str(worker)],
+                            input=json.dumps(value['dataset'], allow_nan=False) + '\n',
+                            text=True, capture_output=True, timeout=1200, env=env)
+    if result.returncode:
+        raise RuntimeError(result.stderr.strip())
+    # Inspect exact paths before returning; never replace dependency hashes.
+    from core.rating_engine.config import RatingEngineConfig
+    from core.rating_engine.manifest import audit_bundle
+    info = audit_bundle(RatingEngineConfig())
+    return {'receipt': json.loads(result.stdout),
+            'drift': ['nonrating:' + p for p in info['allowed_drift']] if allow else []}
+
+
+def replay(worker, values, *, allow=True, workers=1, direct=False):
+    """Return one outcome per input in original order, including uneven chunks."""
+    if not 1 <= workers <= 4:
+        raise ValueError('--workers must be between 1 and 4')
+    if not values:
+        return []
+    with ThreadPoolExecutor(max_workers=workers) as pool:
+        if direct:
+            return list(pool.map(lambda value: run_direct(worker, value, allow), values))
+        count = min(workers, len(values))
+        quotient, remainder = divmod(len(values), count)
+        chunks, start = [], 0
+        for index in range(count):
+            stop = start + quotient + (index < remainder)
+            chunks.append(values[start:stop])
+            start = stop
+        batches = pool.map(lambda chunk: run_worker(worker, chunk, allow), chunks)
+        outcomes = []
+        for chunk, batch in zip(chunks, batches):
+            if len(batch['receipt']) != len(chunk):
+                raise ValueError('Worker batch receipt count differs')
+            outcomes.extend({'receipt': receipt, 'drift': batch['drift']} for receipt in batch['receipt'])
+        return outcomes
+
+
 def parser():
     p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument('--workers', type=int, choices=range(1, 5), default=1)
+    p.add_argument('--direct', action='store_true')
     p.add_argument('--release', default=RELEASE)
-    p.add_argument('--worker', type=Path, default=STAGE)
+    p.add_argument('--worker', type=Path, default=ROOT / 'scripts/gt_rating_dn.py')
     p.add_argument('--allow-known-nonrating-drift', action=argparse.BooleanOptionalAction, default=None)
     group = p.add_mutually_exclusive_group()
     group.add_argument('--limit', type=int)
@@ -128,22 +176,17 @@ def main(argv=None):
         raise ValueError('--limit must be positive')
     allow = args.allow_known_nonrating_drift
     if allow is None:
-        allow = args.worker.resolve() == STAGE and args.release == RELEASE
+        allow = args.worker.resolve() in {STAGE, (ROOT / 'scripts/gt_rating_dn.py').resolve()} and args.release == RELEASE
     database = ROOT / 'data/zqtrade.db'
     with closing(connect(database)) as db:
         rows = load_rows(db, args.release, args.ids.split(',') if args.ids else None, args.limit)
     if not rows:
         raise ValueError('No golden records for requested release')
-    drift = []
-    completed = 0
-    def worker(value):
-        nonlocal completed
-        print(f'Replaying {completed+1}/{len(rows)}', file=sys.stderr, flush=True)
-        outcome = run_worker(args.worker, value, allow)
-        drift.extend(outcome['drift'])
-        completed += 1
-        return outcome['receipt']
-    summary, code = verify(rows, lambda row: snapshot(database, row), worker)
+    values = [snapshot(database, row) for row in rows]
+    outcomes = replay(args.worker, values, allow=allow, workers=args.workers, direct=args.direct)
+    drift = [path for outcome in outcomes for path in outcome['drift']]
+    receipts = iter(outcome['receipt'] for outcome in outcomes)
+    summary, code = verify(rows, lambda row: None, lambda value: next(receipts))
     summary.update(release=args.release, worker=str(args.worker), known_nonrating_drift=sorted(set(drift)),
                    special_counts={k: sum(k in json.loads(r['result_json']) for r in rows) for k in SPECIAL})
     if args.json:

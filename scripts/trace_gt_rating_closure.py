@@ -20,6 +20,10 @@ from verify_rating_parity import RELEASE, STAGE, SPECIAL, connect, load_rows, sn
 def child(request):
     sys.dont_write_bytecode = True
     worker = Path(request['worker']).resolve()
+    local_worker = (ROOT / 'scripts/gt_rating_dn.py').resolve()
+    allow_targets = {STAGE, local_worker}
+    if worker == local_worker and not request['allow_drift']:
+        os.environ['ZQ_RATING_STRICT_MANIFEST'] = '1'
     paths, loads, patches, drift = {}, [], [], []
     run_calls = []
     manifest = {}
@@ -43,7 +47,7 @@ def child(request):
             frame = sys._getframe(1)
             hashing = False
             while frame:
-                if frame.f_code.co_name == 'sha' or (frame.f_code.co_name == 'read_bytes' and frame.f_back and frame.f_back.f_code.co_filename == str(worker)):
+                if frame.f_code.co_name in ('sha', 'file_sha256') or (frame.f_code.co_name == 'read_bytes' and frame.f_back and frame.f_back.f_code.co_filename == str(worker)):
                     hashing = True
                     break
                 # Stop at run_path: an executed adapter may do real reads below stage.main.
@@ -154,7 +158,7 @@ def child(request):
             return
         def sha(p, *args, **kwargs):
             resolved = str(Path(p).resolve())
-            if request['allow_drift'] and worker == STAGE and resolved in exceptions:
+            if request['allow_drift'] and worker in allow_targets and resolved in exceptions:
                 expected = manifest[resolved]
                 actual = original_sha(p, *args, **kwargs)
                 if actual != expected:
@@ -169,20 +173,29 @@ def child(request):
         run_calls.append(str(Path(path).absolute()))
         namespace = original_run(path, *args, **kwargs)
         prepare(namespace)
-        if Path(path).name == 'rating_worker.py' and worker == STAGE:
+        if Path(path).name == 'rating_worker.py' and worker in allow_targets:
             base_main = namespace['main']
         if callable(namespace.get('main')):
             patch_sha(namespace['main'].__globals__)
         return namespace
     runpy.run_path = run
 
-    if worker == STAGE:
-        manifest_path = STAGE.parents[2] / 'release.json'
+    if worker in allow_targets:
+        if worker == local_worker:
+            sys.path.insert(0, str(ROOT))
+            from core.rating_engine.config import RatingEngineConfig
+            manifest_path = RatingEngineConfig().manifest_path
+        else:
+            manifest_path = STAGE.parents[2] / 'release.json'
         from hashlib import sha256
         raw = manifest_path.read_bytes()
         if sha256(raw).hexdigest() != RELEASE:
             raise ValueError('Release manifest hash mismatch')
         manifest = json.loads(raw)['files']
+        if worker == local_worker:
+            from core.rating_engine.manifest import file_sha256
+            drift.extend(p for p, expected in manifest.items()
+                         if p in exceptions and Path(p).is_file() and file_sha256(Path(p)) != expected)
     datasets = request.get('datasets', [request.get('dataset')])
     receipts = []
     sys.path.insert(0, str(ROOT))
@@ -193,7 +206,8 @@ def child(request):
         caller = frame.f_back
         if (event == 'call' and frame.f_code.co_name == 'rate' and caller
                 and caller.f_code.co_name == 'main'
-                and caller.f_code.co_filename.endswith('/20261202_DL正式发布/rating_worker.py')):
+                and (caller.f_code.co_filename.endswith('/20261202_DL正式发布/rating_worker.py')
+                     or caller.f_code.co_filename == str(ROOT / 'core/rating_engine/pipeline.py'))):
             raise InstallationComplete()
     if request.get('installation_only'):
         sys.setprofile(stop_after_validation)
