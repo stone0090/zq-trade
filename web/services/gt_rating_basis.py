@@ -22,35 +22,34 @@ def _path(root, snapshot, rating):
     return Path(root) / 'gt-rating-basis' / (hashlib.sha256(content).hexdigest() + '.json')
 
 
+# Order is part of the saved-basis contract: the first truthy field wins.
+# Each spec declares the validator, its input scope, and any extra arguments.
+_SPECIAL_BASIS_SPECS = (
+    ('adjudication', 'approved_dl_basis', None, ()),
+    ('dl_boundary', 'dl_release_basis', 'dataset', ()),
+    ('joint_platform', 'joint_platform_basis', 'dataset', ()),
+    ('reentered_parent', 'reentered_parent_basis', 'dataset', ()),
+    ('reselected_platform', 'reselected_platform_basis', 'dataset', ()),
+    ('platform_recovery', 'platform_recovery_basis', 'dataset', ()),
+    ('platform_prelaunch', 'platform_prelaunch_basis', 'dataset', ()),
+    ('platform_short_window', 'platform_short_window_basis', 'dataset', ()),
+    ('sf_prelaunch_rebounds', 'sf_prelaunch_rebounds_basis', 'dataset', ('sf_observation',)),
+)
+
+
+def _special_basis(spec, snapshot, prediction, value, observations):
+    from web.services import gt_rating_display
+    _, validator, scope, extras = spec
+    source = snapshot if scope is None else snapshot[scope]
+    return getattr(gt_rating_display, validator)(
+        source, prediction, *(observations[key] for key in extras), value)
+
+
 def saved(root, snapshot, rating):
-    if rating.get('adjudication'):
-        from web.services.gt_rating_display import approved_dl_basis
-        return approved_dl_basis(snapshot, rating['prediction'], rating['adjudication'])
-    if rating.get('dl_boundary'):
-        from web.services.gt_rating_display import dl_release_basis
-        return dl_release_basis(snapshot['dataset'], rating['prediction'], rating['dl_boundary'])
-    if rating.get('joint_platform'):
-        from web.services.gt_rating_display import joint_platform_basis
-        return joint_platform_basis(snapshot['dataset'], rating['prediction'], rating['joint_platform'])
-    if rating.get('reentered_parent'):
-        from web.services.gt_rating_display import reentered_parent_basis
-        return reentered_parent_basis(snapshot['dataset'], rating['prediction'], rating['reentered_parent'])
-    if rating.get('reselected_platform'):
-        from web.services.gt_rating_display import reselected_platform_basis
-        return reselected_platform_basis(snapshot['dataset'], rating['prediction'], rating['reselected_platform'])
-    if rating.get('platform_recovery'):
-        from web.services.gt_rating_display import platform_recovery_basis
-        return platform_recovery_basis(snapshot['dataset'], rating['prediction'], rating['platform_recovery'])
-    if rating.get('platform_prelaunch'):
-        from web.services.gt_rating_display import platform_prelaunch_basis
-        return platform_prelaunch_basis(snapshot['dataset'], rating['prediction'], rating['platform_prelaunch'])
-    if rating.get('platform_short_window'):
-        from web.services.gt_rating_display import platform_short_window_basis
-        return platform_short_window_basis(snapshot['dataset'], rating['prediction'], rating['platform_short_window'])
-    if rating.get('sf_prelaunch_rebounds'):
-        from web.services.gt_rating_display import sf_prelaunch_rebounds_basis
-        return sf_prelaunch_rebounds_basis(snapshot['dataset'], rating['prediction'],
-                                          rating['sf_observation'], rating['sf_prelaunch_rebounds'])
+    for spec in _SPECIAL_BASIS_SPECS:
+        key = spec[0]
+        if rating.get(key):
+            return _special_basis(spec, snapshot, rating['prediction'], rating[key], rating)
     path = _path(root, snapshot, rating)
     return json.loads(path.read_bytes()) if path.is_file() else None
 

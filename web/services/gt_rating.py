@@ -8,6 +8,7 @@ import sys
 
 from scripts.gt_rating_dn import RELEASE_SHA
 from web.services.gt_rule_versions import DIMS, read_snapshot
+from web.services.gt_rating_basis import _SPECIAL_BASIS_SPECS, _special_basis
 
 WORKER = Path(__file__).resolve().parents[2] / 'scripts/gt_rating_dn.py'
 
@@ -53,6 +54,37 @@ def evaluate(snapshot):
     return json.loads(run.stdout)
 
 
+def _recovery(reply):
+    recovery = reply.get('platform_recovery')
+    if recovery is None and (reply.get('basis') or {}).get('pt_recovery'):
+        recovery = {**reply['basis']['pt_recovery'], 'span': reply['pt_window']}
+    return recovery
+
+
+# Extraction and admission rules differ from saved()'s first-truthy lookup.
+_SPECIAL_REPLY_RULES = {
+    'dl_boundary': (lambda reply: reply.get('dl_boundary'),
+                    lambda value: value and value.get('previous_balance')),
+    'platform_recovery': (_recovery, lambda value: value is not None),
+    'platform_prelaunch': (lambda reply: reply.get('platform_prelaunch') or
+                          (reply.get('basis') or {}).get('pt_prelaunch'), bool),
+    'platform_short_window': (lambda reply: reply.get('platform_short_window') or
+                             (reply.get('basis') or {}).get('pt_short_window'), bool),
+    'sf_prelaunch_rebounds': (lambda reply: reply.get('sf_prelaunch_rebounds') or reply.get('sf_basis'),
+                             lambda value: value and value.get('prelaunch_range_rebounds')),
+}
+
+
+def _record_special_bases(result, snapshot, pred, observation, reply):
+    for spec in _SPECIAL_BASIS_SPECS:
+        key = spec[0]
+        extract, admitted = _SPECIAL_REPLY_RULES.get(key, (None, bool))
+        value = extract(reply) if extract is not None else reply.get(key)
+        if admitted(value):
+            _special_basis(spec, snapshot, pred, value, {'sf_observation': observation})
+            result[key] = value
+
+
 def record(database, stock_id, snapshot, reply, connection=None):
     if reply.get('error'):
         raise ValueError(reply['error'])
@@ -64,7 +96,7 @@ def record(database, stock_id, snapshot, reply, connection=None):
     if not 0 <= at < len(ds['bars']) or pred['direction'] not in ('long', 'short') or set(pred['grades']) != set(DIMS):
         raise ValueError('评级入口或六项输出不完整')
     observation = reply['sf_observation']
-    from web.services.gt_rating_display import approved_dl_basis, entry
+    from web.services.gt_rating_display import entry
     entry(ds, observation)
     if observation['direction'] != pred['direction'] or observation['sf'] not in ('1st', '2nd', '3rd', '不适用'):
         raise ValueError('SF 独立观察的方向或档位无效')
@@ -88,48 +120,7 @@ def record(database, stock_id, snapshot, reply, connection=None):
     card.update(analysis_direction=pred['direction'], conclusion_lines=[f"K{at+1} · {stamp} · {side} · {pred['group']}"])
     result = dict(record=pred['entry_sha'], release=RELEASE_SHA, prediction=pred, score_card=card, grades=grades,
                   sf_observation=observation, ty_observation=ty, ty_reason=reply.get('ty_reason'), dn_reason=dn_reason)
-    if reply.get('adjudication'):
-        approved_dl_basis(snapshot, pred, reply['adjudication'])
-        result['adjudication'] = reply['adjudication']
-    boundary = reply.get('dl_boundary')
-    if boundary and boundary.get('previous_balance'):
-        from web.services.gt_rating_display import dl_release_basis
-        dl_release_basis(ds, pred, boundary)
-        result['dl_boundary'] = boundary
-    if reply.get('joint_platform'):
-        from web.services.gt_rating_display import joint_platform_basis
-        joint_platform_basis(ds, pred, reply['joint_platform'])
-        result['joint_platform'] = reply['joint_platform']
-    if reply.get('reentered_parent'):
-        from web.services.gt_rating_display import reentered_parent_basis
-        reentered_parent_basis(ds, pred, reply['reentered_parent'])
-        result['reentered_parent'] = reply['reentered_parent']
-    if reply.get('reselected_platform'):
-        from web.services.gt_rating_display import reselected_platform_basis
-        reselected_platform_basis(ds, pred, reply['reselected_platform'])
-        result['reselected_platform'] = reply['reselected_platform']
-    recovery = reply.get('platform_recovery')
-    if recovery is None and (reply.get('basis') or {}).get('pt_recovery'):
-        recovery = {**reply['basis']['pt_recovery'], 'span': reply['pt_window']}
-    if recovery is not None:
-        from web.services.gt_rating_display import platform_recovery_basis
-        platform_recovery_basis(ds, pred, recovery)
-        result['platform_recovery'] = recovery
-    prelaunch = reply.get('platform_prelaunch') or (reply.get('basis') or {}).get('pt_prelaunch')
-    if prelaunch:
-        from web.services.gt_rating_display import platform_prelaunch_basis
-        platform_prelaunch_basis(ds, pred, prelaunch)
-        result['platform_prelaunch'] = prelaunch
-    short_window = reply.get('platform_short_window') or (reply.get('basis') or {}).get('pt_short_window')
-    if short_window:
-        from web.services.gt_rating_display import platform_short_window_basis
-        platform_short_window_basis(ds, pred, short_window)
-        result['platform_short_window'] = short_window
-    rebounds = reply.get('sf_prelaunch_rebounds') or reply.get('sf_basis')
-    if rebounds and rebounds.get('prelaunch_range_rebounds'):
-        from web.services.gt_rating_display import sf_prelaunch_rebounds_basis
-        sf_prelaunch_rebounds_basis(ds, pred, observation, rebounds)
-        result['sf_prelaunch_rebounds'] = rebounds
+    _record_special_bases(result, snapshot, pred, observation, reply)
     source_sha = (snapshot.get('historical_source') or {}).get('original_frozen_sha256') or snapshot['sha256']
     context = nullcontext(connection) if connection is not None else closing(sqlite3.connect(database, timeout=30))
     with context as conn:
