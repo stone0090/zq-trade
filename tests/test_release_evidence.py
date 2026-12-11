@@ -129,7 +129,9 @@ class ReleasePipelineTests(WorkflowFixture,unittest.TestCase):
                 c.execute("UPDATE stocks SET sf_grade='3rd' WHERE id='s'")
                 c.execute("UPDATE stocks SET end_date='2026-10-01 15:30' WHERE id='s'")
             batch=manager.submit(['s'],start_worker=False);manager.run_task(batch['task_ids'][0])
-            self.assertEqual(client.get('/api/stocks/s').json()['decision']['analysis']['recommendation'],'1R')
+            self.assertIsNone(client.get('/api/stocks/s').json()['decision'])
+            self.assertEqual(self.stock()['position_size'],'1R')
+            self.assertEqual(json.loads(self.stock()['score_card_json'])['decision']['analysis']['recommendation'],'1R')
         finally:manager.shutdown()
 
 if __name__=='__main__':unittest.main(verbosity=2)

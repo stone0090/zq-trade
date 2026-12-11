@@ -410,7 +410,7 @@ class ScannerTests(WorkflowFixture,unittest.TestCase):
     def test_real_scheduler_dispatches_through_shared_queue(self):
         from scheduler import engine
         with get_db() as c:c.execute("UPDATE stocks SET next_scan_at='2000-01-01' WHERE id='s'")
-        with patch('web.services.scanner.get_task_manager',return_value=self.manager),patch('web.services.scanner.market_open',return_value=True),patch('web.services.opportunity_horizon.scan_window_open',return_value=True):
+        with patch('web.services.scanner.get_task_manager',return_value=self.manager),patch('web.services.scanner.market_open',return_value=True),patch('web.services.opportunity_horizon.scan_window_open',return_value=True),patch('web.services.premarket_schedule.refresh'):
             engine.start_scheduler()
             try:
                 engine.get_scheduler().add_job('scheduler.jobs:scan_sweep',id='acceptance-sweep')

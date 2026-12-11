@@ -5,7 +5,15 @@ from pathlib import Path
 ROOT_DIR = Path(__file__).resolve().parent.parent
 
 def _path(name, default):
-    return Path(os.environ.get(name, str(default))).expanduser().resolve()
+    raw = os.environ.get(name)
+    if raw is None:
+        return Path(str(default)).expanduser().resolve()
+    if any(ord(ch) < 32 or ord(ch) == 127 for ch in raw) or '\\012' in raw:
+        raise ValueError(f'{name} contains invalid control characters')
+    cleaned = raw.strip()
+    if not cleaned:
+        return Path(str(default)).expanduser().resolve()
+    return Path(cleaned).expanduser().resolve()
 
 def _bool(name, default=True):
     value = os.environ.get(name, str(int(default))).lower()

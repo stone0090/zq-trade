@@ -219,5 +219,14 @@ class FoundationTests(WorkflowFixture,unittest.TestCase):
         chart=Path(self.tmp.name)/'private.txt';chart.write_text('private')
         with get_db() as c:c.execute("UPDATE stocks SET chart_path=? WHERE id='s'",(str(chart),))
         self.assertEqual(TestClient(app).get('/api/stocks/s/chart').status_code,404)
+    def test_path_env_rejects_control_characters(self):
+        import os
+        default=Path(self.tmp.name)/'logs'
+        for bad in (f'{default}\n', f'{default}\r', f'{default}\\012'):
+            with patch.dict(os.environ, {'ZQ_LOG_DIR': bad}):
+                with self.assertRaises(ValueError):
+                    config._path('ZQ_LOG_DIR', default)
+        with patch.dict(os.environ, {'ZQ_LOG_DIR': f'  {default}  '}):
+            self.assertEqual(config._path('ZQ_LOG_DIR', default), default.resolve())
 
 if __name__=='__main__':unittest.main()

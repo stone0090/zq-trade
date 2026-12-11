@@ -36,45 +36,38 @@ env/
 # Jupyter Notebook
 .ipynb_checkpoints
 
-# Data cache (fetched K-line data)
-data/cn/
-data/us/
-data/hk/
-*.db
-*.sqlite
-
-# Charts output
-charts/
-
-# Debug files
-debug/
-narrow_debug*.txt
-
-# Logs
-*.log
-logs/
-
-# OS
+# OS & Windows reserved names
 .DS_Store
 Thumbs.db
+nul
 
 # Environment variables
 .env
 .env.local
 
-
-
-# Windows reserved names
-nul
-
-# Local runtime files and private backups
-/data/backups/
-/data/gt-candidates/
+# Data cache & databases
+data/cn/
+data/us/
+data/hk/
+*.db
+*.sqlite
 *.db-wal
 *.db-shm
+*.db.bak-shm
+*.db.bak-wal
 *.runtime.lock
 
-# Runtime caches, acceptance dumps, and generated reports
+# Charts, logs & debug artifacts
+charts/
+debug/
+narrow_debug*.txt
+*.log
+logs/
+/logs*/
+
+# Local runtime caches, backups, acceptance dumps, and generated reports
+/data/backups/
+/data/gt-candidates/
 /data/research-acceptance/
 /data/version_scan/
 /data/normal_quote_cache/
@@ -89,8 +82,5 @@ nul
 /data/model-request-gates/
 /data/video-case-review/
 /data/gt-quality-review.json
-*.db.bak-shm
-*.db.bak-wal
 /web/static/reports/
 /web/static/gt-quality-scope.json
-/logs*/

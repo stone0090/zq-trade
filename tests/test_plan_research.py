@@ -15,8 +15,8 @@ PNG=base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42m
 class PlanTests(WorkflowFixture,unittest.TestCase):
     def setUp(self):
         super().setUp();self.n=0;config.CHARTS_DIR.mkdir();self.png=config.CHARTS_DIR/'fixture.png';self.png.write_bytes(PNG)
-        self.dataset={'schema_version':1,'symbol':'TEST','market':'us','period':'1h','cutoff':'2026-10-02 10:30:00','bars':[{'id':0,'time':'2026-10-02 10:30:00','Open':100,'High':115,'Low':95,'Close':110,'Volume':100}]}
-        self.card={'analysis_direction':'long','input_evidence':{'dataset':self.dataset,'sha256':digest(self.dataset)}}
+        self.dataset={'schema_version':1,'symbol':'TEST','market':'us','period':'1h','cutoff':'2026-10-02 10:30:00','bars':[{'id':i,'time':f'2026-10-01 {10+i:02d}:30:00' if i<5 else '2026-10-02 10:30:00','Open':100,'High':115,'Low':95,'Close':110,'Volume':100} for i in range(6)]}
+        self.card={'analysis_direction':'long','total_klines':6,'ty_result':{'passed':True,'pending':False,'squeeze_start_idx':1,'squeeze_end_idx':4,'squeeze_length':4},'dn_result':{'pending':False,'direction':'bullish','trigger_idx':5,'merged_count':1},'input_evidence':{'dataset':self.dataset,'sha256':digest(self.dataset)}}
         self.grades={k:'S' for k in ('dl_grade','pt_grade','lk_grade','ty_grade','dn_grade')};self.grades['sf_grade']='1st';self.update_source()
         self.h=Holdings(Path(self.tmp.name)/'hold.db');self.s=Store(Path(self.tmp.name)/'plan.db',capture,self.h.get)
         with get_db() as c:c.execute("INSERT INTO labels(id,stock_id,dl_grade,reason,created_at,updated_at) VALUES('GT','s','C','保留原GT','2026-10-03','2026-10-03')")

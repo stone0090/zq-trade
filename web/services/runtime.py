@@ -16,11 +16,7 @@ class RedactingFormatter(logging.Formatter):
 
 class SecretFilter(logging.Filter):
     def filter(self, record):
-        message = record.getMessage()
-        message = re.sub(r'(https://[^\s]+/hook/)[A-Za-z0-9-]+',r'\1[redacted]',message)
-        message = re.sub(r'(?i)((?:api_?key|access_token|token|crumb)=)[^&\s]+',r'\1[redacted]',message)
-        message = re.sub(r'(?i)(Bearer\s+)[A-Za-z0-9._-]+',r'\1[redacted]',message)
-        record.msg, record.args = message, ()
+        record.msg, record.args = redact(record.getMessage()), ()
         return True
 
 
