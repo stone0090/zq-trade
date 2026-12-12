@@ -23,7 +23,7 @@ if str(_root) not in sys.path:
     sys.path.insert(0, str(_root))
 
 from web import config
-from web.routes import shadow_scans, gt_candidates, gt_rule_versions, gt_holdout
+from web.routes import shadow_scans, gt_candidates, gt_rule_versions, gt_holdout, gt_evaluation
 from web.database import init_db, get_db, get_connection
 from web.routes import (
     tags, stocks, labels, scanner, release_reviews, holding_research, plan_research, intent_research,
@@ -214,6 +214,7 @@ app.include_router(intent_research.router)
 app.include_router(labels.router)
 app.include_router(gt_candidates.router)
 app.include_router(gt_holdout.router)
+app.include_router(gt_evaluation.router)
 app.include_router(settings_routes.router)
 app.include_router(scheduler_routes.router)
 app.include_router(universe_routes.router)

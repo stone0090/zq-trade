@@ -171,24 +171,40 @@ for (const button of reviewFillButtons) {
   });
 }
 
+const reviewStopDownstream = {
+  dl_grade: ['pt_grade', 'lk_grade', 'sf_grade', 'ty_grade', 'dn_grade'],
+  pt_grade: ['sf_grade', 'ty_grade', 'dn_grade'],
+  lk_grade: ['sf_grade', 'ty_grade', 'dn_grade'],
+  sf_grade: ['ty_grade', 'dn_grade'],
+  ty_grade: ['dn_grade'],
+};
+
+function isReviewStopGrade(key, value) {
+  return key === 'sf_grade' ? value === '3rd' : value === 'C';
+}
+
 function updateReviewGradeDefaults(changedField) {
-  const index = reviewDimensions.indexOf(changedField.name);
-  if (index < 0) return;
+  if (!reviewDimensions.includes(changedField.name)) return;
   autoReviewGrades.delete(changedField.name);
-  if (changedField.value === 'C') {
-    for (const key of reviewDimensions.slice(index + 1)) {
+  if (isReviewStopGrade(changedField.name, changedField.value)) {
+    for (const key of reviewStopDownstream[changedField.name] || []) {
       const field = reviewForm.elements[key];
       if (!field.value) {
         field.value = '不适用';
         autoReviewGrades.add(key);
       }
     }
-  } else {
-    let afterC = false;
-    for (const key of reviewDimensions) {
-      const field = reviewForm.elements[key];
-      if (field.value === 'C') afterC = true;
-      if (!afterC && autoReviewGrades.delete(key)) field.value = '';
+  }
+  const blocked = new Set();
+  for (const key of reviewDimensions) {
+    if (isReviewStopGrade(key, reviewForm.elements[key].value)) {
+      for (const downstream of reviewStopDownstream[key] || []) blocked.add(downstream);
+    }
+  }
+  for (const key of Array.from(autoReviewGrades)) {
+    if (!blocked.has(key)) {
+      reviewForm.elements[key].value = '';
+      autoReviewGrades.delete(key);
     }
   }
 }

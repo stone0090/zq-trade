@@ -8,6 +8,8 @@
 
 逐条依据冻结行情、实际收线和方向核对人工、系统与 AI，记录错因、修正结果和仍缺的证据。用已解决条数和 8000 回读验收本批，保留原人工值与复核历史。另抽的 60 条已补入 GT [测试集详情索引](changes/unify-gt-structure-rating/visible-evaluation-batch.md)。
 
+2026-12-12 轻量第一弹完成：`docs/TRADING_RULES.md` 已与新版 `zuanqian-trading` Skill 同步；前端 `web/templates/gt_annotation_review_scripts.html` 已修复 `PT=C` 不再误覆盖 `LK` 为 `不适用` 并发布至本机 8000；首批 14 条（9 条 `PT=C` + 4 条已追平 + `600864` 哈投股份）已通过 8000 复核接口核销为「结果准确」，保留历史 `doubtful` 记录与原始备注，GT 存疑总数由 **53 → 39**，结果准确由 **107 → 121**。剩余 39 条存疑的最新跟进入口：[39 条存疑决策简报](../docs/GT_39_DOUBTFUL_BRIEF.md)（原 53 条基线见 [53 条基线简报](../docs/GT_53_DOUBTFUL_BRIEF.md)）。
+
 | 编号 | 问题 | 证据与范围 | 状态 |
 | --- | --- | --- | --- |
 | GT-01 | 人工复核入口的记录与展示 | 新人工复核绑定所用入口。按用户要求撤下详情页入口面板。AI 的历史理由核对见 GT-07。 | [复核入口绑定已发布](changes/archive/2026-12-08-gt-review-entry-provenance/verification.md)，[界面展示已撤下](changes/archive/2026-12-08-remove-gt-review-entry-display/tasks.md) |
@@ -19,6 +21,7 @@
 | GT-07 | AI 标注的理由或评级可能引用不同的证据 | 603290 和通威的已证错误已写回。101 条文本含评估点之后的 K 编号，其中部分是明确的图末复盘。 | 两条已回读，历史原入口不明的记录继续核查 |
 | GT-08 | Skill 中的争议示例与证据要求 | 两套 Skill 补充同结构、启动顺序和固定输入要求，移除 TGLS 的无条件示范。 | 已安装，旧新版独立判读和格式验证完成 |
 | GT-09 | 历史存疑状态与当前证据可能不同步 | 通威、603290、601298、EFOR K300 重核后已标为准确。新增通过档价带绑定校验。 | 8000 已回读，人工表单原值保留，存疑 59 降到 55 |
+| GT-10 | 前端 PT=C/LK 解耦、规则同步与首批 14 条核销 | docs/TRADING_RULES.md 与新版 Skill 同步；gt_annotation_review_scripts.html 修复 PT=C 误填 LK；首批 14 条（9 条 PT=C + 4 条已追平 + 600864）经 8000 核销。 | 已发布 8000，存疑 53 降至 39（见 [39 条简报](../docs/GT_39_DOUBTFUL_BRIEF.md)） |
 
 [GT-02 至 GT-08 验收记录与逐例结果](changes/archive/2026-12-09-align-gt-rating-evidence/verification.md)
 

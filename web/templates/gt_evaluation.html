@@ -1,0 +1,100 @@
+{% extends 'base.html' %}
+{% block title %}GT 三方评测与差异分析{% endblock %}
+{% block content %}
+{% include 'list_styles.html' %}
+<style>
+.eval-kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px;margin:18px 0}.eval-card,.eval-panel{background:white;border:1px solid #e5e7eb;border-radius:12px;padding:18px}.eval-card{text-align:left;color:inherit}.eval-card.active{border:2px solid #2563eb;background:#eff6ff}.eval-card h2,.eval-panel h2{font-size:16px;font-weight:600;margin-bottom:12px}.eval-card p{font-size:13px;line-height:1.9}.eval-card strong{display:block;font-size:20px}.eval-middle{display:grid;grid-template-columns:1.2fr 1fr;gap:16px;margin-bottom:20px}.eval-table{width:100%;border-collapse:collapse;font-size:13px}.eval-table th,.eval-table td{padding:12px 8px;text-align:left;border-bottom:1px solid #e5e7eb;vertical-align:top}.eval-scroll{overflow-x:auto}.eval-samples{min-width:1100px}.eval-samples td:nth-child(3),.eval-samples td:nth-child(4),.eval-samples td:nth-child(5){min-width:158px}.eval-grades{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px}.eval-grade{display:flex;gap:4px;align-items:center;font-size:11px}.eval-grade .tag{white-space:nowrap}.eval-diff{outline:2px solid #dc2626;outline-offset:1px}.eval-muted{color:#6b7280;font-size:12px}.eval-selected{background:#eff6ff}.eval-row{cursor:pointer}.eval-bar{height:4px;background:#e5e7eb;border-radius:3px;margin-top:6px}.eval-bar span{display:block;height:100%;background:#2563eb}.eval-pills{display:flex;flex-wrap:wrap;gap:7px;margin-top:12px}.eval-note{max-width:310px;white-space:pre-wrap;overflow-wrap:anywhere}.eval-error{color:#b91c1c;padding:12px}.eval-empty{text-align:center;padding:40px;color:#6b7280}.eval-filter-label{display:flex;align-items:center;gap:6px}.eval-dim-button{font-weight:600;color:#1d4ed8}.eval-cross{display:flex;justify-content:space-between;padding:7px 0;border-bottom:1px solid #f3f4f6}@media(max-width:1100px){.eval-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}@media(max-width:700px){.eval-kpis,.eval-middle{grid-template-columns:1fr}.eval-panel{padding:12px}}
+</style>
+<div class="data-list">
+  <div class="list-header"><div><h1>GT 三方评测与差异分析</h1><p>Release <code>{{ release_short }}</code> · 只读对比，保留三方原始标注</p></div><a href="/annotations" class="btn btn-ghost">返回GT库</a></div>
+  <div class="list-filters" id="eval-filters">
+    <label class="eval-filter-label">范围 <select id="eval-scope"><option value="library">GT库</option><option value="train">训练集</option><option value="val">验证集</option><option value="test">测试集</option><option value="all">全部（含测试集）</option></select></label>
+    <label class="eval-filter-label">市场 <select id="eval-market"><option value="">全部</option><option value="cn">A股</option><option value="hk">港股</option><option value="us">美股</option></select></label>
+    <label class="eval-filter-label">对比 <select id="eval-pair"><option value="system_vs_human">系统 vs 人工</option><option value="system_vs_ai">系统 vs AI</option><option value="ai_vs_human">AI vs 人工</option></select></label>
+    <label class="eval-filter-label">维度 <select id="eval-dim"><option value="">全部</option>{% for d in ['dl','pt','lk','sf','ty','dn'] %}<option value="{{ d }}">{{ d|upper }}</option>{% endfor %}</select></label>
+    <label><input type="checkbox" id="eval-only-diff" checked> 仅看差异</label>
+    <label><input type="checkbox" id="eval-only-complete-human"> 仅人工六维齐全</label>
+    <input id="eval-search" type="search" aria-label="搜索股票、备注或标签" placeholder="搜索股票、备注或标签">
+    <button id="eval-reset" class="btn btn-ghost" type="button">重置</button>
+  </div>
+  <p class="eval-muted">“准确率”为两方标注一致率，不代表已裁定正确。整例仅纳入双方六维齐全；已填项与逐维仅比较共同已填项。范围、市场和人工完整性决定统计分母；维度、差异与搜索筛选明细。</p>
+  <div id="eval-status" role="status" aria-live="polite">正在加载…</div>
+  <div id="eval-kpis" class="eval-kpis"></div>
+  <div class="eval-middle">
+    <section class="eval-panel"><h2 id="eval-perspective">逐维对比</h2><div class="eval-scroll"><table class="eval-table"><thead><tr><th>维度</th><th>一致 / 可比</th><th>准确率</th><th>差异数</th><th>主要分歧类型</th></tr></thead><tbody id="eval-dimensions"></tbody></table></div></section>
+    <section class="eval-panel"><h2>三方交叉一致分布（三方六维齐全样本）</h2><div id="eval-three-way"></div><h2 style="margin-top:20px">高频首分歧分组</h2><div id="eval-buckets" class="eval-pills"></div></section>
+  </div>
+  <section class="eval-panel"><h2 id="eval-summary">样本差异明细</h2><p id="eval-legend" class="eval-muted"></p><div class="eval-scroll"><table class="eval-table eval-samples"><thead><tr><th>股票</th><th>行情时间</th><th>系统标注</th><th>人工标注</th><th>AI 标注</th><th>差异明细与备注</th><th>操作</th></tr></thead><tbody id="eval-samples"></tbody></table></div></section>
+</div>
+{% endblock %}
+{% block scripts %}
+<script>
+(() => {
+  const dims = ['dl','pt','lk','sf','ty','dn'];
+  const names = {system_vs_human:'系统 vs 人工', system_vs_ai:'系统 vs AI', ai_vs_human:'AI vs 人工'};
+  const keys = ['scope','market','pair','dim','only_diff','only_complete_human','search'];
+  const el = key => document.getElementById('eval-' + key.replaceAll('_','-'));
+  const initial = {scope:{{ initial_scope|tojson }},pair:{{ initial_pair|tojson }},market:{{ initial_market|tojson }},dim:'',only_diff:'true',only_complete_human:'false',search:''};
+  const url = new URLSearchParams(location.search);
+  for (const key of keys) {
+    const value = url.get(key) ?? initial[key];
+    if (key.startsWith('only_')) el(key).checked = ['true','1','yes','on'].includes(value.toLowerCase());
+    else el(key).value = value;
+  }
+  const esc = escapeHtml;
+  const percent = rate => rate === null ? '—' : rate.toFixed(1) + '%';
+  const metric = item => `${item.matched} / ${item.total} · ${percent(item.rate)}`;
+  let generation = 0, timer;
+  function selectDim(dim) { el('dim').value = el('dim').value === dim ? '' : dim; refresh(); }
+  function badges(sample, source, sides) {
+    return '<div class="eval-grades">' + dims.map(dim => {
+      const value = sample[source][dim];
+      const diff = sides.includes(source) && sample.diffs.some(item => item.dim === dim);
+      const klass = /^[SABC]$|^[123](st|nd|rd)$/.test(value) ? 'tag-' + value : value === '待定' ? 'tag-pending' : 'tag-none';
+      return `<span class="eval-grade"><span>${dim.toUpperCase()}</span><span class="tag ${klass}${diff ? ' eval-diff' : ''}">${esc(value || '—')}</span></span>`;
+    }).join('') + '</div>';
+  }
+  function render(data) {
+    const pair = data.filters.pair, active = data.active_pair, c = data.coverage;
+    el('kpis').innerHTML = Object.entries(data.pairs).map(([key, stats]) => `<button type="button" class="eval-card${key === pair ? ' active' : ''}" data-pair="${key}" aria-pressed="${key === pair}"><h2>${names[key]}</h2><p>整例六维完全一致<strong>${metric(stats.exact_full)}</strong></p><p>逐维总准确率 ${metric(stats.dim_overall)}</p><p>已填项全一致 ${metric(stats.filled_all_match)}</p></button>`).join('') +
+      `<div class="eval-card"><h2>标注覆盖与复核状态</h2><p>样本总数 <b>${c.total_samples}</b></p><p>人工完整 ${c.human_complete} / 部分 ${c.human_partial}<br>仅备注 ${c.human_note_only} / 空白 ${c.human_empty}</p><p>结果准确 ${c.review_accurate} / 结果存疑 ${c.review_doubtful}</p><p>系统完整 ${c.system_complete} / AI完整 ${c.ai_complete}</p></div>`;
+    el('kpis').querySelectorAll('[data-pair]').forEach(button => button.onclick = () => {el('pair').value = button.dataset.pair; refresh();});
+    el('perspective').textContent = names[pair] + ' · 逐维对比';
+    el('dimensions').innerHTML = active.by_dimension.map(row => `<tr class="eval-row${data.filters.dim === row.dim ? ' eval-selected' : ''}" data-dim="${row.dim}"><td><button type="button" class="eval-dim-button" aria-pressed="${data.filters.dim === row.dim}">${row.label}</button></td><td>${row.matched} / ${row.total}</td><td>${percent(row.rate)}<div class="eval-bar"><span style="width:${row.rate ?? 0}%"></span></div></td><td>${row.diff_count}</td><td>${row.top_patterns.map(p => `${esc(p.left)} → ${esc(p.right)} (${p.count})`).join('<br>') || '—'}</td></tr>`).join('');
+    el('dimensions').querySelectorAll('[data-dim]').forEach(row => row.onclick = () => selectDim(row.dataset.dim));
+    const crossNames = {all_agree:'三方全部一致',sys_eq_ai_ne_human:'系统 = AI ≠ 人工',ai_eq_human_ne_sys:'AI = 人工 ≠ 系统',sys_eq_human_ne_ai:'系统 = 人工 ≠ AI',all_differ:'三方各不相同',total:'三方完整样本合计'};
+    el('three-way').innerHTML = Object.entries(crossNames).map(([key,label]) => `<div class="eval-cross"><span>${label}</span><b>${data.three_way[key]}</b></div>`).join('');
+    el('buckets').innerHTML = active.top_diff_buckets.map(b => `<button type="button" class="btn btn-ghost" data-dim="${b.dim}">${esc(b.bucket)} · ${b.count}</button>`).join('') || '<span class="eval-muted">暂无可比差异</span>';
+    el('buckets').querySelectorAll('[data-dim]').forEach(button => button.onclick = () => selectDim(button.dataset.dim));
+    el('summary').textContent = `样本差异明细 · ${data.samples_total} 条`;
+    el('legend').textContent = `当前对比：${names[pair]} · 红框标记当前两方的差异维度；— 表示未填，不计作一致。`;
+    const sides = pair.split('_vs_');
+    el('samples').innerHTML = data.samples.map(s => {
+      // Detail links are local application paths, never executable URLs.
+      const link = typeof s.detail_url === 'string' && s.detail_url.startsWith('/') && !s.detail_url.startsWith('//') && !/[\\\s]/.test(s.detail_url) ? `<a class="btn btn-ghost" href="${esc(s.detail_url)}" target="_blank" rel="noopener noreferrer">查看详情</a>` : '—';
+      return `<tr><td><b>${esc(s.symbol)}</b><br>${esc(s.symbol_name)}<div class="eval-muted">${esc(s.market.toUpperCase())} · ${esc(s.direction)}</div><div class="eval-muted">${s.tags.map(esc).join(' · ')}</div><div class="eval-muted">${esc(s.review_status || '')}</div></td><td>${esc(s.cutoff || '—')}</td>${['system','human','ai'].map(source => `<td>${badges(s,source,sides)}</td>`).join('')}<td class="eval-note">${s.diffs.map(d => `<div><b>${d.label}</b>: ${esc(d.left)} → ${esc(d.right)}</div>`).join('') || '<span class="eval-muted">共同已填项一致</span>'}${s.human_reason ? `<p style="margin-top:8px">${esc(s.human_reason)}</p>` : ''}</td><td>${link}</td></tr>`;
+    }).join('') || '<tr><td colspan="7" class="eval-empty">当前筛选下没有可比较的样本。可切换范围、对比方或取消“仅看差异”。</td></tr>';
+  }
+  async function refresh() {
+    clearTimeout(timer);
+    const id = ++generation, params = new URLSearchParams();
+    for (const key of keys) params.set(key, key.startsWith('only_') ? String(el(key).checked) : el(key).value);
+    history.replaceState(null,'',location.pathname + '?' + params.toString());
+    el('status').textContent = '正在加载…';
+    try {
+      const data = await api('/api/gt/evaluation?' + params.toString());
+      if (id !== generation) return;
+      render(data); el('status').textContent = '';
+    } catch (error) {
+      if (id !== generation) return;
+      el('status').textContent = '加载失败：' + error.message;
+      el('kpis').innerHTML = ''; el('dimensions').innerHTML = ''; el('three-way').innerHTML = ''; el('buckets').innerHTML = ''; el('samples').innerHTML = ''; el('summary').textContent = '样本差异明细'; el('legend').textContent = '';
+    }
+  }
+  for (const key of keys.filter(key => key !== 'search')) el(key).addEventListener('change',refresh);
+  el('search').addEventListener('input',() => { ++generation; clearTimeout(timer); timer = setTimeout(refresh,300); });
+  el('reset').onclick = () => {for (const key of keys) {if (key.startsWith('only_')) el(key).checked = key === 'only_diff'; else el(key).value = {scope:'library',pair:'system_vs_human'}[key] || '';} refresh();};
+  refresh();
+})();
+</script>
+{% endblock %}

@@ -26,6 +26,7 @@
 <div class="list-header">
   <div><h1>GT库</h1><p>查看六维评级，点击样本核对判据与标注。</p></div>
   <div class="list-actions">
+    <a id="gt-evaluation-link" href="/annotations/evaluation{% if sample_usage == 'test' %}?scope=test{% endif %}" class="btn btn-ghost" title="查看系统标注、人工标注与 AI 标注的准确率与差异明细">评测对比</a>
     {% if sample_usage == "test" %}
     <button type="button" id="export-test-results" class="btn btn-ghost" onclick="exportFilteredTestResults()" title="导出当前筛选内的测试集结果，不限当前页">导出当前结果</button>
     {% else %}
