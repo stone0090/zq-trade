@@ -9,7 +9,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from core.teacher_v3 import fingerprint, validate_input
 from core.teacher_v3_runtime import analyze
-from web.services.opportunity_horizon import LABELS, classify
+from core.opportunity_horizon import LABELS, classify
 
 
 def read(path):

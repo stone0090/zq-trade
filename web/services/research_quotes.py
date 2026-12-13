@@ -127,7 +127,7 @@ def fetch_research_bars(symbol,market,now=None,*,receipt_dir=None,analysis_only=
     else:raise ValueError('研究报价仅支持US/HK/CN显式来源')
     frame=validate_hourly_data(frame);complete=completed_bars(frame,market,label,now)
     if analysis_only:
-        from web.services.normal_quotes import analysis_mode
+        from core.data.market_clock import analysis_mode
         mode=analysis_mode(market,complete.attrs['quote_bar_end'],now)
     else:mode=validate_analysis_time(market,complete.attrs['quote_bar_end'],now,include_hk_auction=market=='hk')
     from web.services.source_receipts import finish

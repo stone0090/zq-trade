@@ -11,7 +11,7 @@ import joblib
 from . import lk_prelaunch
 from .pt_grade import PTPriorHead
 from .contracts import MARKET_KEYS,digest
-from .audit import read
+from .audit import model_spec_digest, read
 from v5_witness_market_replay import infer
 
 
@@ -37,7 +37,7 @@ def load(study,profile):
     folder=study/'V5/模块化研究/PT评级去直接启动特征'
     fitted=joblib.load(folder/f'{profile}.joblib')
     assert set(fitted['train_sources'])==set(pt['train_sources'])==set(original[0]['train_clusters'])
-    assert fitted['spec_sha']==digest(read(folder/'spec.json'))
+    assert fitted['spec_sha']==model_spec_digest(folder/'spec.json')
     updated={**pt,'grader':PTPriorHead(fitted['model'])}
     return ResearchBundle(original,stop,updated,profile,'modular-pt-prior-v1')
 

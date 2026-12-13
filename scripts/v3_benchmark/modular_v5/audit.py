@@ -11,6 +11,12 @@ def read(path):
     return json.loads(path.read_text())
 
 
+def model_spec_digest(path, spec=None):
+    from core.rating_engine.manifest import source_json_digest
+
+    return source_json_digest(path) or digest(read(path) if spec is None else spec)
+
+
 def save(path, value):
     path.parent.mkdir(parents=True, exist_ok=True)
     staged=path.with_suffix('.tmp')

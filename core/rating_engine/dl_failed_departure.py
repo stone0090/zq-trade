@@ -120,6 +120,7 @@ def install(runtime, rerate):
     @lru_cache(maxsize=1)
     def load():
         evaluate, digest = previous()
+        # The upstream loader registers the shared vendored modules and their bindings.
         from v3_entry_events import measure_entry
 
         def grade(job):

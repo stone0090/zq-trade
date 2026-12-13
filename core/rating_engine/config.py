@@ -3,7 +3,11 @@ from dataclasses import dataclass, field
 import os
 from pathlib import Path
 
-RELEASE_SHA = 'e8376b032a7d0ab0f42b98c2c9938b1eab529abcf2e482d7002196b68d82feab'
+from .legacy_releases import RELEASES, RELEASE_SHA as BASE_RELEASE
+from .seal import MANIFEST, read_active
+from .paths import REPO_ROOT, VENDOR_WORK_ROOT
+RELEASE_SHA = read_active(REPO_ROOT)
+VENDOR_MANIFEST_PATH = VENDOR_WORK_ROOT.parent / 'runtime_manifest.json'
 NATIVE_SHA = '8ebaeab0273cc3dc011600afe9440a6a350ccc47fdf9f32ad36c04b19258db20'
 NONRATING_DRIFT_ALLOWLIST = ('web/config.py', 'web/services/gt_holdout.py')
 
@@ -42,18 +46,25 @@ PATCH_SPECS = (
 
 @dataclass(frozen=True)
 class RatingEngineConfig:
-    repo_root: Path = field(default_factory=lambda: Path(__file__).resolve().parents[2])
-    coord_root: Path = field(default_factory=lambda: Path(os.environ.get('ZQ_RATING_COORD_ROOT') or Path.home() / 'Documents/Work/交易体系研究/协调'))
-    packages_dir: Path = field(default_factory=lambda: Path(os.environ.get('ZQ_RATING_PACKAGES_DIR') or Path.home() / '.local/share/zq-trade/gt173/packages'))
+    repo_root: Path = REPO_ROOT
+    coord_root: Path = field(default_factory=lambda: Path(os.environ.get('ZQ_RATING_COORD_ROOT') or VENDOR_WORK_ROOT / '协调'))
+    packages_dir: Path | None = field(default_factory=lambda: os.environ.get('ZQ_RATING_PACKAGES_DIR'))
     manifest_path: Path | None = None
     worker_path: Path | None = None
     allow_nonrating_drift: bool = field(default_factory=lambda: os.environ.get('ZQ_RATING_STRICT_MANIFEST', '') != '1')
 
     def __post_init__(self):
         for name in ('repo_root', 'coord_root', 'packages_dir'):
-            object.__setattr__(self, name, Path(getattr(self, name)))
-        object.__setattr__(self, 'manifest_path', Path(self.manifest_path or os.environ.get('ZQ_RATING_MANIFEST') or self.resolve_coord('20261129_GT正式DN/20261209_GT联合整理结构/第四阶段/structure-verify-confirmed-history-before-reranking/release.json')))
-        object.__setattr__(self, 'worker_path', Path(self.worker_path or self.resolve_coord('20261129_GT正式DN/20261202_DL正式发布/rating_worker.py')))
+            value = getattr(self, name)
+            if value is not None:
+                object.__setattr__(self, name, Path(value))
+        object.__setattr__(self, 'manifest_path', Path(self.manifest_path or os.environ.get('ZQ_RATING_MANIFEST') or self.repo_root / MANIFEST))
+        object.__setattr__(self, 'worker_path', Path(self.worker_path or self.resolve_coord(Path(RELEASES[BASE_RELEASE].entry).relative_to('协调'))))
+
+    @classmethod
+    def vendored(cls):
+        return cls(coord_root=VENDOR_WORK_ROOT / '协调', packages_dir=None,
+                   manifest_path=REPO_ROOT / MANIFEST)
 
     def resolve_coord(self, rel_path: str) -> Path:
         return self.coord_root / rel_path

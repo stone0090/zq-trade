@@ -8,7 +8,7 @@ from contextlib import contextmanager
 from importlib.util import spec_from_file_location,module_from_spec
 from unittest.mock import patch
 import joblib
-from .audit import read
+from .audit import model_spec_digest, read
 from .contracts import Context,digest
 from .lk_prelaunch import pick,FixedGrade
 from core import teacher_v3_runtime as runtime
@@ -20,7 +20,7 @@ FIELDS=('shoulder_above_head','giveback','relative_duration','recovery','relapse
 
 def load(study,profile):
     folder=study/'V5/模块化研究/LK首次启动前截止';fitted=joblib.load(folder/f'{profile}.joblib')
-    assert fitted['spec_sha']==digest(read(folder/'spec.json'))
+    assert fitted['spec_sha']==model_spec_digest(folder/'spec.json')
     spec=spec_from_file_location('frozen_lk_current_context',study/'V5/连续性核验/LK同父窗末次回撤/lk.py')
     kernel=module_from_spec(spec);spec.loader.exec_module(kernel)
     return fitted,kernel

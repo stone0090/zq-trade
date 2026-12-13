@@ -22,6 +22,7 @@ def child(request):
     worker = Path(request['worker']).resolve()
     local_worker = (ROOT / 'scripts/gt_rating_dn.py').resolve()
     allow_targets = {STAGE, local_worker}
+    vendored = str(ROOT / 'core/rating_engine/vendor/work') + '/'
     if worker == local_worker and not request['allow_drift']:
         os.environ['ZQ_RATING_STRICT_MANIFEST'] = '1'
     paths, loads, patches, drift = {}, [], [], []
@@ -121,7 +122,7 @@ def child(request):
                         function = function.__wrapped__
                     code = getattr(function, '__code__', None)
                     globals_ = getattr(function, '__globals__', None)
-                    if depth < 2 and code and globals_ is not None and code.co_filename.startswith('/Users/stone/Documents/Work/'):
+                    if depth < 2 and code and globals_ is not None and code.co_filename.startswith(('/Users/stone/Documents/Work/', vendored)):
                         queue.append((label+'.'+key+'.__globals__', globals_, depth+1))
         return result
 
@@ -159,7 +160,9 @@ def child(request):
         def sha(p, *args, **kwargs):
             resolved = str(Path(p).resolve())
             if request['allow_drift'] and worker in allow_targets and resolved in exceptions:
-                expected = manifest[resolved]
+                expected = manifest.get(resolved)
+                if expected is None:
+                    return original_sha(p, *args, **kwargs)
                 actual = original_sha(p, *args, **kwargs)
                 if actual != expected:
                     drift.append(resolved)
@@ -189,9 +192,14 @@ def child(request):
             manifest_path = STAGE.parents[2] / 'release.json'
         from hashlib import sha256
         raw = manifest_path.read_bytes()
-        if sha256(raw).hexdigest() != RELEASE:
-            raise ValueError('Release manifest hash mismatch')
-        manifest = json.loads(raw)['files']
+        document = json.loads(raw)
+        if worker == local_worker and document.get('schema_version') == 1:
+            from core.rating_engine.manifest import manifest_files
+            manifest = {str(path): digest for path, digest in manifest_files(RatingEngineConfig()).items()}
+        else:
+            if sha256(raw).hexdigest() != RELEASE:
+                raise ValueError('Release manifest hash mismatch')
+            manifest = document['files']
         if worker == local_worker:
             from core.rating_engine.manifest import file_sha256
             drift.extend(p for p, expected in manifest.items()
@@ -205,9 +213,10 @@ def child(request):
     def stop_after_validation(frame, event, arg):
         caller = frame.f_back
         if (event == 'call' and frame.f_code.co_name == 'rate' and caller
-                and caller.f_code.co_name == 'main'
-                and (caller.f_code.co_filename.endswith('/20261202_DL正式发布/rating_worker.py')
-                     or caller.f_code.co_filename == str(ROOT / 'core/rating_engine/pipeline.py'))):
+                and ((caller.f_code.co_name == 'main'
+                      and caller.f_code.co_filename.endswith('/20261202_DL正式发布/rating_worker.py'))
+                     or (caller.f_code.co_name in ('main', 'evaluate_market')
+                         and caller.f_code.co_filename == str(ROOT / 'core/rating_engine/pipeline.py')))):
             raise InstallationComplete()
     if request.get('installation_only'):
         sys.setprofile(stop_after_validation)
@@ -279,7 +288,7 @@ def make_report(report):
     groups = report['groups']
     lines = ['# P0 Rating Engine Runtime Closure', '',
              f"Release: `{RELEASE}`. Manifest: **{report['manifest_count']} files**.", '',
-             '关联现有变更：[unify-gt-structure-rating](../openspec/changes/unify-gt-structure-rating/)。本里程碑仅添加诊断与黄金对照工具，不迁入或切换评级规则。',
+             '关联变更：p0-phase3-vendor-reseal。',
              '本报告是所选冻结小时行情上的观察闭包，不是未执行分支的静态完备证明。仓库依赖表仅列项目源文件，排除 venv；环境文件访问仍保存在 JSON 的 all_accesses 中。',
              '全部文件访问由子进程审计记录；meta_path、importlib、runpy、builtins.open、io.open 钩子在加载入口前安装，覆盖整个评估生命周期。',
              f"使用 {len(report.get('runs', [None]))} 个独立持久子进程，各自在首样本前完整核验 release；随后复用已初始化的 rate（历史 PT 审计钩子禁止重新打开外层 manifest），不重复安装补丁。",
@@ -304,16 +313,15 @@ def make_report(report):
     largest = max(data, key=lambda f: f['bytes']) if data else None
     lines += ['', '最大外部数据文件：' + (f"`{largest['path']}` — {largest['bytes']} bytes ({largest['bytes']/1048576:.6f} MiB)" if largest else '无'), '',
               '## 版本与 SHA 放行', '',
-              '仓库 scripts/gt_rating_dn.py 停在 f7a52d7893e8，仓库 dl_failed_departure.py 为 2535de66；现网视图、243 条评级及 basis worker 的调用契约对齐 e8376b032a7d。',
-              '本次实际执行外部 stage，加载其自身的 38381427 版 dl_failed_departure.py；未修改历史文件。',
-              '仅在各层 sha() 的内存包装中对以下两条精确路径返回 manifest 期望摘要，其余 1,646 项仍逐项调用原 sha，manifest 自身摘要也严格核验：', '',
+              f"实际追踪入口：`{report['worker']}`。本地清单摘要和评级回执发布标识分别核验。",
+              '已观察到的非评级文件摘要例外：', '',
               *['- `' + p + '`' for p in report['drift']], '',
               '## 样本覆盖', '', '| ID | 覆盖标签 |', '|---|---|',
               *[f"| {s['id']} | {', '.join(s['tags'])} |" for s in report['samples']], '',
               '## 热补丁安装顺序', '',
-              '以下为 stage 安装链的实际调用进入顺序（含嵌套 bind/install）。补充安装探针完整通过同一 release 校验后，在首次 rate 调用入口受控停止，仅用于补全 __wrapped__/__globals__ 覆写符号；20 条样本另已完整评估。职责取源文件说明，符号来自运行时 namespace 前后比较。', '', '```mermaid', 'flowchart TD']
-    lines += ['  Entry["stage/scripts/gt_rating_dn.py · e8376b032a7d"]',
-              '  Runtime["rating_worker.py · load"]', '  Entry --> Runtime']
+              '以下为实际调用顺序，含嵌套 bind/install。补充安装探针核验清单后，在首次 rate 调用入口停止。完整评估另行记录。', '', '```mermaid', 'flowchart TD']
+    lines += ['  Entry["scripts/gt_rating_dn.py · e8376b032a7d"]',
+              '  Runtime["rating_worker.py · load"]', '  Entry --> Validate["strict release validation"] --> Runtime']
     diagram_patches = report.get('installation_probe', {}).get('patches', report['patches'])
     for i, patch in enumerate(diagram_patches):
         label = Path(patch['path']).name + ':' + patch['function']
@@ -323,7 +331,7 @@ def make_report(report):
         else:
             lines.append('  Runtime --> P0')
     if diagram_patches:
-        lines.append(f'  P{len(diagram_patches)-1} --> Validate["strict release validation"] --> Rate["patched rate · frozen hourly dataset"]')
+        lines.append(f'  P{len(diagram_patches)-1} --> Rate["patched rate · frozen hourly dataset"]')
     lines += ['```', '']
     for i, patch in enumerate(diagram_patches, 1):
         try:
@@ -346,24 +354,16 @@ def make_report(report):
     lines += ['', '## Python 首次执行顺序（含动态加载）', '']
     lines += [f'{i}. `{p}`' for i,p in enumerate(report['loads'],1) if any(p == f['path'] for f in groups['external_python'] + groups['repository'])]
     lines += ['', '## basis worker 拦截契约', '',
-              '`web/services/gt_rating_basis_worker.py` 在 builtins.__import__ 看到 market_runtime 后恢复原 import，并要求模块目录等于 gt_rating_173.WORKER.parent。',
+              '现行详情 worker 从 core.rating_engine.observation 接收 market_runtime 的显式注册；旧阶段入口使用导入拦截。',
               '- market_runtime.OldMarket.natural(self, *args, **kwargs)：返回 raw，按 entry_sha 收集事实并维护嵌套 current_facts；MarketRuntime.rate(self, ds) 返回 (prediction, ballots)，按 owner/entry_sha/grades 匹配事实。MARKET_CANDIDATE=True 时不包裹 rate，以保留原方法 globals。',
               '- v5_joint_replay.case_features(*args, **kwargs)：保留返回值，提取 row[sha] 与 row[ty][span]。',
               '- 原始行情推理.PriceContours.assess(self, ctx, obs)：保留 vote，以 digest(ctx.dataset) 关联 obs[span] 为 LK 证据。',
-              '以上契约由当前源码核对；本测绘执行原 stage，不冒充运行了 basis worker。', '',
+              '以上为源码契约。本测绘直接运行 DN CLI。', '',
               '## 文件清单', '']
     for name, files in groups.items():
         lines += [f'### {name}', '', '| 绝对路径 | bytes | 行数 | 访问证据 |', '|---|---:|---:|---|']
         lines += [f"| `{f['path']}` | {f['bytes']} | {f['lines'] or '—'} | {','.join(f['access'])} |" for f in files]
         lines.append('')
-    lines += ['## 下一步迁入 core/rating_engine/', '',
-              '- 先迁入实际执行的基础 runtime、封存模型和 JSON，保留来源 SHA 与许可证；不要复制整个 release 文件集。',
-              '- 第三方依赖按版本封存运行环境，区分自研逻辑与依赖包，避免机械复制整个 packages 目录进 core。',
-              '- 按上述真实安装顺序拆解 DL/PT/LK/SF/TY/DN 模块，显式传递依赖，替换 install/bind、runpy 与绝对路径。',
-              '- 保留 hourly 输入摘要、方向、截止 bar 与六维止步语义；黄金工具对 243 条全量冻结输入复算。',
-              '- 特例字段与人工 adjudication 独立验收；人工覆盖不能当成原 worker 自然输出。',
-              '- 保留 basis worker 的观测契约和原方法 globals，先做 parity 再切换入口；下一里程碑统一处理仓库旧脚本失配。',
-              '- 观察闭包随样本和分支变化；迁入前扩展全量/边界覆盖，保留严格 release 校验，不扩大两项例外。', '']
     return '\n'.join(lines)
 
 
@@ -372,11 +372,12 @@ def main():
     parser.add_argument('--jobs', type=int, choices=range(1, 4), default=3, help='isolated persistent workers (1-3)')
     parser.add_argument('--child', action='store_true', help=argparse.SUPPRESS)
     parser.add_argument('--output-json', type=Path)
-    parser.add_argument('--output-md', type=Path, default=ROOT / 'docs/P0_RATING_ENGINE_CLOSURE.md')
+    parser.add_argument('--output-md', type=Path)
     args = parser.parse_args()
     if args.child:
         print(json.dumps(child(json.load(sys.stdin)), ensure_ascii=False))
         return
+    worker = ROOT / 'scripts/gt_rating_dn.py'
     database = ROOT / 'data/zqtrade.db'
     with closing(connect(database)) as db:
         rows = load_rows(db, RELEASE)
@@ -388,7 +389,7 @@ def main():
     chunks = [inputs[i::args.jobs] for i in range(args.jobs)]
     from concurrent.futures import ThreadPoolExecutor
     with ThreadPoolExecutor(max_workers=args.jobs) as pool:
-        results = list(pool.map(lambda values: run_worker(STAGE, values, trace=True), chunks))
+        results = list(pool.map(lambda values: run_worker(worker, values, trace=True), chunks))
     runs = []
     for index, result in enumerate(results):
         for path, kinds in result['paths'].items():
@@ -403,7 +404,7 @@ def main():
         runs.append({'samples': [row['stock_id'] for row, _ in selected[index::args.jobs]],
                      'run_calls': result['run_calls'], 'patches': result['patches']})
     run_calls = [path for run in runs for path in run['run_calls']]
-    installation_probe = run_worker(STAGE, inputs[0], trace=True, installation_only=True)
+    installation_probe = run_worker(worker, inputs[0], trace=True, installation_only=True)
     assert [(p['path'], p['function']) for p in installation_probe['patches']] == [(p['path'], p['function']) for p in patches[:len(installation_probe['patches'])]]
     groups = {k: [] for k in ('external_python', 'external_data', 'repository', 'other_external_data')}
     for path, kinds in sorted(paths.items()):
@@ -421,14 +422,16 @@ def main():
             item = describe(path, kinds)
             if item:
                 groups[key].append(item)
-    report = {'release': RELEASE, 'manifest_count': manifest_count, 'groups': groups,
+    report = {'release': RELEASE, 'worker': str(worker), 'manifest_count': manifest_count, 'groups': groups,
               'samples': [{'id': r['stock_id'], 'tags': sorted(t)} for r,t in selected],
               'patches': patches, 'loads': loads, 'run_calls': run_calls, 'runs': runs, 'installation_probe': installation_probe, 'drift': sorted(drift),
               'all_accesses': {k:sorted(v) for k,v in paths.items()}}
     if args.output_json:
         args.output_json.write_text(json.dumps(report,ensure_ascii=False,indent=2)+'\n')
-    args.output_md.write_text(make_report(report))
-    print('Generated ' + str(args.output_md))
+    if args.output_md:
+        args.output_md.write_text(make_report(report))
+        print('Generated ' + str(args.output_md))
+    print(f'Observed {len(paths)} paths across {len(selected)} frozen samples')
 
 
 if __name__ == '__main__':

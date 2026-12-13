@@ -280,7 +280,7 @@ def _select_hourly_data(df, start_dt, end_dt, bars):
 
 def _regular_session_data(df, market):
     """Keep exchange-local regular-session bars, including closing labels."""
-    from web.services.market_clock import calendar
+    from core.data.market_clock import calendar
     zone='America/New_York' if market=='us' else 'Asia/Hong_Kong'
     if df.index.tz is not None:
         df=df.copy()
@@ -565,7 +565,7 @@ def _fetch_via_sina(symbol: str, datalen: int = 1500, *, receipt_dir=None) -> pd
     resp = requests.get(url, headers={'Referer': 'https://finance.sina.com.cn'}, timeout=15)
     receipt = None
     if receipt_dir is not None:
-        from web.services.source_receipts import capture
+        from core.data.source_receipts import capture
         receipt = capture(resp,receipt_dir,url,parameters={'symbol':sina_symbol,'scale':'60','ma':'no','datalen':str(datalen)})
     resp.raise_for_status()
     df = _parse_sina_chart(resp.text)
@@ -1256,7 +1256,7 @@ def _fetch_hk_us(yahoo_symbol: str, period: str = '6mo',
                 raw.index=raw.index.tz_convert('America/New_York' if mkt=='us' else 'Asia/Hong_Kong').tz_localize(None)
             df = _regular_session_data(raw,mkt) if live else validate_hourly_data(raw)
             if live:
-                from web.services.market_clock import validate_analysis_time
+                from core.data.market_clock import validate_analysis_time
                 validate_analysis_time(mkt,str(df.index[-1]))
             if start_dt is not None:
                 _select_hourly_data(df, start_dt, end_dt, 30)

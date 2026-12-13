@@ -180,12 +180,12 @@
 | `capture_stock_trades.py` | Public bounded capture; no production writes or credentials. | `docs/stock-trade-source-contract.md` | 保留（来源契约文档引用） |
 | `cleanup_runtime.py` | Conservative runtime garbage collection. Reporting is the default. | `tests/test_runtime_ops.py`、`docs/REFACTORING_PLAN.md` | 保留（受任务保护） |
 | `fix_detail.py` | Apply all stock_detail.html changes atomically. | `docs/REFACTORING_PLAN.md` | 保留（历史文档有引用） |
-| `gt_rating_173.py` | Default GT rating release, after 180-case raw market acceptance. | `web/services/gt_rating_basis_worker.py`、`docs/REFACTORING_PLAN.md`、`release A`、`release B` | 保留（受任务保护） |
+| `legacy/gt_rating_173.py` | Default GT rating release, after 180-case raw market acceptance. | `core/rating_engine/legacy_releases.py` | 历史入口归档 |
 | `gt_rating_dn.py` | Current six-dimension rating for frozen hourly inputs. | `web/services/gt_rating_basis_worker.py`、`web/services/gt_rating.py`、`docs/REFACTORING_PLAN.md`、`openspec/changes/unify-gt-structure-rating/design.md` | 保留（受任务保护） |
-| `gt_rating_lk.py` | Default GT LK release entry for frozen hourly market inputs. | `web/routes/gt_holdout.py`、`web/services/gt_rating_basis_worker.py`、`docs/REFACTORING_PLAN.md`、`release A`、`release B` | 保留（受任务保护） |
-| `gt_rating_pt.py` | Default GT PT release and the standard market-only entry point. | `docs/REFACTORING_PLAN.md`、`release A`、`release B` | 保留（受任务保护） |
-| `gt_rating_sf.py` | Default GT SF release for frozen hourly inputs. | `web/routes/gt_holdout.py`、`web/services/gt_rating_basis_worker.py`、`docs/REFACTORING_PLAN.md`、`release A`、`release B` | 保留（受任务保护） |
-| `gt_rating_ty.py` | Default GT TY release for frozen hourly inputs. | `web/routes/gt_holdout.py`、`web/services/gt_rating_basis_worker.py`、`docs/REFACTORING_PLAN.md` | 保留（受任务保护） |
+| `legacy/gt_rating_lk.py` | Default GT LK release entry for frozen hourly market inputs. | `core/rating_engine/legacy_releases.py` | 历史入口归档 |
+| `legacy/gt_rating_pt.py` | Default GT PT release and the standard market-only entry point. | `core/rating_engine/legacy_releases.py` | 历史入口归档 |
+| `legacy/gt_rating_sf.py` | Default GT SF release for frozen hourly inputs. | `core/rating_engine/legacy_releases.py` | 历史入口归档 |
+| `legacy/gt_rating_ty.py` | Default GT TY release for frozen hourly inputs. | `core/rating_engine/legacy_releases.py` | 历史入口归档 |
 | `import_indices.py` | 批量导入指数成分股到品种库 | 未检出 | 保留（受任务保护） |
 | `import_weekly_gt_samples.py` | Explicit offline GT import. Back up the database before a production run. | 未检出 | 保留（受任务保护） |
 | `publish_gt_scope.py` | Publish GT review scope for the detail API and browser from one read-only snapshot. | 未检出 | 保留（受任务保护） |

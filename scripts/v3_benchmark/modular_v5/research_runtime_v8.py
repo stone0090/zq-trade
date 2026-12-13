@@ -3,7 +3,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import joblib
 import numpy as np
-from .audit import read
+from .audit import model_spec_digest, read
 from .contracts import digest
 from .lk_partial import FEATURES
 from .research_runtime_v7 import load as load_previous
@@ -27,7 +27,7 @@ def load(study,profile):
         raise ValueError('Expected named partial15 A/B retention model')
     classes=np.asarray(saved['model'].classes_)
     if classes.dtype.kind not in 'USO' or set(classes.tolist())!={'A','B'}:raise ValueError('Expected string A/B classes')
-    assert saved['spec_sha']==digest(read(folder/'spec.json'))
+    assert saved['spec_sha']==model_spec_digest(folder/'spec.json')
     assert set(saved['train_clusters'])==set(previous.previous.previous.original[0]['train_clusters'])
     return ABResearchBundle(previous,saved['model'],profile)
 

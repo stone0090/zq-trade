@@ -135,7 +135,7 @@ def restart(env, root=ROOT):
     if listener_pids(port):
         raise RuntimeError('Port is still occupied; restart aborted')
     python = Path(root) / 'venv/bin/python'
-    child = subprocess.Popen([str(python) if python.exists() else sys.executable, 'scripts/serve.py'],
+    child = subprocess.Popen([str(python) if python.exists() else sys.executable, '-B', 'scripts/serve.py'],
                              cwd=root, env=env, start_new_session=True,
                              stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     deadline = time.monotonic() + 15

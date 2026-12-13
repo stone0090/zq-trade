@@ -11,10 +11,8 @@ from web.models import LabelUpsert
 from web.routes.labels import AnnotationReviewUpdate
 from web.services import gt_holdout as store, gt_holdout_revisions as revisions
 from web.services.gt_query import DIMENSIONS
-from scripts.gt_rating_lk import RELEASE_SHA as LK_RELEASE_SHA
-from scripts.gt_rating_sf import RELEASE_SHA as SF_RELEASE_SHA
-from scripts.gt_rating_ty import RELEASE_SHA as TY_RELEASE_SHA
-from web.services.gt_rating import RELEASE_SHA, holdout_results
+from core.rating_engine.legacy_releases import HOLDOUT_RELEASE_ORDER, LK_RELEASE_SHA
+from web.services.gt_rating import RELEASE_SHA, load_holdout_batch
 from web import config
 
 class TestLabelRevision(LabelUpsert):
@@ -25,12 +23,16 @@ router = APIRouter(prefix='/annotations/test-set')
 templates = Jinja2Templates(directory=str(Path(__file__).resolve().parents[1] / 'templates'))
 
 
+def rating_batch(batch):
+    for release in (RELEASE_SHA, *HOLDOUT_RELEASE_ORDER, LK_RELEASE_SHA):
+        predictions, inputs = load_holdout_batch(config.DATA_DIR, batch, release)
+        if predictions:
+            return release, predictions, inputs
+    return None, {}, {}
+
+
 def rating_release(batch):
-    directory = config.DATA_DIR / 'gt_rating_results'
-    for release in (RELEASE_SHA, TY_RELEASE_SHA, SF_RELEASE_SHA):
-        if (directory / release / (batch + '.json')).is_file():
-            return release
-    return LK_RELEASE_SHA
+    return rating_batch(batch)[0]
 
 
 @router.get('')
@@ -73,7 +75,7 @@ def library_rows(*, tag=None, exclude_tag=None, label_status=None, human_unlabel
     search = (search or '').casefold()
     rows = []
     for batch in store.batch_names():
-        predictions = holdout_results(config.DATA_DIR, batch, release=rating_release(batch))
+        _, predictions, _ = rating_batch(batch)
         for card in store.read(store.batch_dir(batch) / 'catalog.json')['cases']:
             ident = card['id']
             review = reviews.get(ident) or {}
@@ -111,11 +113,6 @@ def library_rows(*, tag=None, exclude_tag=None, label_status=None, human_unlabel
     return rows
 
 
-def display_snapshot(batch, ident, release):
-    path = config.DATA_DIR / 'gt_rating_results' / release / 'presentation-inputs' / (batch + '.json')
-    return verified_chart_input(batch, ident, path)
-
-
 def verified_chart_input(batch, ident, path):
     if not path.is_file():
         return None
@@ -133,9 +130,8 @@ def verified_chart_input(batch, ident, path):
 @router.get('/{batch}/{ident}')
 def detail(request: Request, batch: str, ident: UUID):
     card = card_for(batch, ident)
-    release = rating_release(batch)
-    prediction = holdout_results(config.DATA_DIR, batch, release=release).get(str(ident))
-    snapshot = display_snapshot(batch, ident, release) if prediction else None
+    release, predictions, inputs = rating_batch(batch)
+    prediction, snapshot = predictions.get(str(ident)), inputs.get(str(ident))
     reasons, system_entry = None, None
     if snapshot:
         from web.services.gt_rating_display import describe, entry_context
@@ -178,9 +174,8 @@ def test_review(batch: str, ident: UUID):
     current = next(iter(revisions.history(batch, str(ident), review=True)), None)
     reference = next(iter(revisions.history(batch, str(ident))), None)
     saved = current['label'] if current else {}
-    release = rating_release(batch)
-    prediction = holdout_results(config.DATA_DIR, batch, release=release).get(str(ident))
-    snapshot = display_snapshot(batch, ident, release) if prediction else None
+    _, predictions, inputs = rating_batch(batch)
+    prediction, snapshot = predictions.get(str(ident)), inputs.get(str(ident))
     system_entry = None
     if snapshot:
         from web.services.gt_rating_display import entry_context
@@ -212,8 +207,8 @@ def save_test_review(batch: str, ident: UUID, req: AnnotationReviewUpdate):
         reason = req.human.reason.strip()
         if not any(human.values()) and not reason:
             raise HTTPException(422, '请填写至少一个评级或复核说明')
-        release = rating_release(batch)
-        prediction = holdout_results(config.DATA_DIR,batch,release=release).get(str(ident))
+        _, predictions, _ = rating_batch(batch)
+        prediction = predictions.get(str(ident))
         system = {dim+'_grade': grade for dim,grade in prediction['grades'].items()} if prediction else None
         if req.system_grades is not None and (not comparable(system) or req.system_grades != system):
             raise HTTPException(409, '系统评级已变化，请刷新后重新核对')
@@ -256,9 +251,8 @@ def chart(batch: str, ident: UUID, view: str = 'blind'):
         if snapshot:
             return FileResponse(frozen_chart(snapshot, config.CHARTS_DIR), media_type='image/png')
     if view in ('rating', 'plain'):
-        release = rating_release(batch)
-        snapshot = display_snapshot(batch, ident, release)
-        prediction = holdout_results(config.DATA_DIR, batch, release=release).get(str(ident))
+        release, predictions, inputs = rating_batch(batch)
+        prediction, snapshot = predictions.get(str(ident)), inputs.get(str(ident))
         if not snapshot or not prediction:
             raise HTTPException(404, '本次冻结行情暂无系统评级图')
         from web.services.gt_chart import annotated_chart

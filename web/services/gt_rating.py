@@ -1,16 +1,20 @@
 """Current frozen GT ratings. Historical score cards and human labels stay independent."""
 from contextlib import closing, nullcontext
 import json
+import logging
+import re
 from pathlib import Path
 import sqlite3
 import subprocess
 import sys
 
-from scripts.gt_rating_dn import RELEASE_SHA
+from core.rating_engine.config import RELEASE_SHA
 from web.services.gt_rule_versions import DIMS, read_snapshot
 from web.services.gt_rating_basis import _SPECIAL_BASIS_SPECS, _special_basis
+from web.services.gt_rating_display import entry, market_digest
 
 WORKER = Path(__file__).resolve().parents[2] / 'scripts/gt_rating_dn.py'
+logger = logging.getLogger(__name__)
 
 
 def install(conn):
@@ -19,27 +23,70 @@ def install(conn):
         release TEXT NOT NULL, input_sha TEXT NOT NULL, source_sha TEXT NOT NULL,
         cutoff TEXT NOT NULL, result_json TEXT NOT NULL,
         PRIMARY KEY (stock_id,release,input_sha))''')
+    # IF NOT EXISTS also preserves a binding created by a concurrent initializer.
+    if current_view_sql(conn) is None:
+        conn.execute(view_sql(RELEASE_SHA).replace('CREATE VIEW ', 'CREATE VIEW IF NOT EXISTS ', 1))
+    release = active_view_release(conn)
+    if release != RELEASE_SHA:
+        logger.warning('Existing GT rating view binding %s differs from installed release %s',
+                       release, RELEASE_SHA)
+
+
+_INPUT_JOINS = """FROM stocks s LEFT JOIN gt_analysis_inputs p ON p.stock_id=s.id AND p.cutoff=s.kline_end_time
+           AND p.original_sha256 IS json_extract(s.score_card_json,'$.input_evidence.sha256')
+        LEFT JOIN gt_current_ratings r ON r.stock_id=s.id AND r.release={release}
+           AND r.cutoff=s.kline_end_time AND r.source_sha=CASE
+             WHEN json_extract(s.score_card_json,'$.input_evidence.dataset.period')='1h'
+             THEN json_extract(s.score_card_json,'$.input_evidence.sha256')
+             ELSE json_extract(p.evidence_json,'$.sha256') END"""
+
+
+def view_sql(release):
+    if not re.fullmatch(r'[0-9a-f]{64}', release):
+        raise ValueError('Invalid rating release SHA')
     # Bind each row to the current original or prepared evidence, including changes at the same cutoff.
     fields = ', '.join(f"json_extract(r.result_json,'$.grades.{dim}_grade') AS {dim}_grade" for dim in DIMS)
-    conn.execute(f"""CREATE VIEW IF NOT EXISTS gt_rating_library AS
+    return f"""CREATE VIEW gt_rating_library AS
         SELECT s.id,s.symbol,s.symbol_name,s.market,s.end_date,s.status,s.created_at,s.updated_at,
                s.analyzed_at,s.kline_end_time,s.is_gt_sample,s.sample_purpose,
                {fields},json_extract(r.result_json,'$.score_card') AS score_card_json,
                json_extract(r.result_json,'$.score_card.conclusion_lines[0]') AS conclusion,
                NULL AS position_size
-        FROM stocks s LEFT JOIN gt_analysis_inputs p ON p.stock_id=s.id AND p.cutoff=s.kline_end_time
-           AND p.original_sha256 IS json_extract(s.score_card_json,'$.input_evidence.sha256')
-        LEFT JOIN gt_current_ratings r ON r.stock_id=s.id AND r.release='{RELEASE_SHA}'
-           AND r.cutoff=s.kline_end_time AND r.source_sha=CASE
-             WHEN json_extract(s.score_card_json,'$.input_evidence.dataset.period')='1h'
-             THEN json_extract(s.score_card_json,'$.input_evidence.sha256')
-             ELSE json_extract(p.evidence_json,'$.sha256') END""")
+        {_INPUT_JOINS.format(release=repr(release))}"""
 
 
-def saved(database, stock_id, input_sha):
+def current_view_sql(conn):
+    row = conn.execute("SELECT sql FROM sqlite_schema WHERE type='view' AND name='gt_rating_library'").fetchone()
+    return row[0] if row else None
+
+
+def active_view_release(conn):
+    sql = current_view_sql(conn) or ''
+    match = re.search(r"\br\.release\s*=\s*'([0-9a-f]{64})'", sql)
+    return match[1] if match else None
+
+
+def switch_view(conn, release):
+    sql = view_sql(release)
+    conn.execute('SAVEPOINT gt_rating_view')
+    try:
+        if current_view_sql(conn) != sql:
+            conn.execute('DROP VIEW IF EXISTS gt_rating_library')
+            conn.execute(sql)
+    except Exception:
+        conn.execute('ROLLBACK TO gt_rating_view')
+        raise
+    finally:
+        conn.execute('RELEASE gt_rating_view')
+
+
+def saved(database, stock_id, input_sha, *, release=None):
     with closing(sqlite3.connect(database)) as conn:
+        conn.execute('BEGIN')
+        if release is None:
+            release = active_view_release(conn)
         row = conn.execute('SELECT result_json FROM gt_current_ratings WHERE stock_id=? AND release=? AND input_sha=?',
-                           (stock_id, RELEASE_SHA, input_sha)).fetchone()
+                           (stock_id, release, input_sha)).fetchone()
     return json.loads(row[0]) if row else None
 
 
@@ -138,7 +185,7 @@ def rate(database, stock_id, expected_sha=None):
     snapshot = read_snapshot(database, stock_id)
     if expected_sha and snapshot['sha256'] != expected_sha:
         raise ValueError('冻结行情已变更，请刷新后重新分析')
-    previous = saved(database, stock_id, snapshot['sha256'])
+    previous = saved(database, stock_id, snapshot['sha256'], release=RELEASE_SHA)
     result = evaluate(snapshot)
     if previous and previous.get('adjudication') and all(
             previous['prediction'][key] == result['prediction'][key] for key in ('bar', 'direction', 'entry_sha')):
@@ -146,12 +193,52 @@ def rate(database, stock_id, expected_sha=None):
     return record(database, stock_id, snapshot, result)
 
 
+def _unique_object(pairs):
+    value = dict(pairs)
+    if len(value) != len(pairs):
+        raise ValueError('Duplicate key in holdout batch')
+    return value
+
+
+def load_holdout_batch(data_dir, batch, release):
+    """Load a complete and verified pair of predictions and frozen inputs."""
+    if not re.fullmatch(r'[\w-]{1,80}', batch) or not re.fullmatch(r'[0-9a-f]{64}', release):
+        return {}, {}
+    data_dir = Path(data_dir)
+    root = data_dir / 'gt_rating_results' / release
+    filename = batch + '.json'
+
+    def read(path):
+        return json.loads(path.read_bytes(), object_pairs_hook=_unique_object)
+
+    try:
+        rows = read(root / filename)
+        inputs = read(root / 'presentation-inputs' / filename)
+        exclusion = read(data_dir / 'gt-holdout' / batch / 'exclusion.json')
+        cases = exclusion['cases']
+        members = {case['id']: case['market_sha'] for case in cases}
+        if (exclusion['batch_id'] != batch or exclusion['sample_usage'] != 'test' or not members
+                or len(members) != len(cases) or rows.keys() != members.keys() or inputs.keys() != members.keys()):
+            raise ValueError('Holdout membership differs')
+        predictions = {}
+        for ident, market_sha in members.items():
+            row, snapshot = rows[ident], inputs[ident]
+            dataset = snapshot['dataset']
+            if (row['release'] != release or row['input_sha'] != market_sha
+                    or snapshot['sha256'] != market_sha or market_digest(dataset) != market_sha):
+                raise ValueError(f'Holdout release or market SHA differs: {ident}')
+            prediction = row['prediction']
+            entry(dataset, prediction)
+            if not isinstance(prediction['grades'], dict) or not isinstance(prediction['group'], str):
+                raise ValueError(f'Incomplete holdout prediction: {ident}')
+            predictions[ident] = prediction
+    except FileNotFoundError:
+        return {}, {}
+    except (OSError, ValueError, LookupError, TypeError, AttributeError) as exc:
+        logger.warning('Invalid GT holdout batch %s/%s: %s', release, batch, exc)
+        return {}, {}
+    return predictions, inputs
+
+
 def holdout_results(data_dir, batch, *, release=RELEASE_SHA):
-    """Display only previously sealed predictions matching the batch's frozen market."""
-    file = Path(data_dir) / 'gt_rating_results' / release / (batch + '.json')
-    if not file.is_file():
-        return {}
-    rows = json.loads(file.read_bytes())
-    members = json.loads((Path(data_dir) / 'gt-holdout' / batch / 'exclusion.json').read_bytes())['cases']
-    return {m['id']: rows[m['id']]['prediction'] for m in members
-            if m['id'] in rows and rows[m['id']]['input_sha'] == m['market_sha']}
+    return load_holdout_batch(data_dir, batch, release)[0]

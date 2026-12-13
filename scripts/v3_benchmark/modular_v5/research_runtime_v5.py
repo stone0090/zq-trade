@@ -8,7 +8,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import joblib
 from .contracts import digest
-from .audit import read
+from .audit import model_spec_digest, read
 from .research_runtime_v4 import load as load_previous
 from .lk_saved_candidate import load as load_kernel
 from .lk_shallow_runtime import predict as predict_candidate
@@ -27,7 +27,7 @@ class LKResearchBundle:
 
 def load(study,profile):
     previous=load_previous(study,profile);folder=Path(study)/'V5/模块化研究/LK固定14事实浅层分级'
-    saved=joblib.load(folder/f'{profile}.joblib');assert saved['spec_sha']==digest(read(folder/'spec.json'))
+    saved=joblib.load(folder/f'{profile}.joblib');assert saved['spec_sha']==model_spec_digest(folder/'spec.json')
     assert set(saved['train_clusters'])==set(previous.original[0]['train_clusters'])
     _,kernel=load_kernel(study,profile)
     return LKResearchBundle(previous,saved['model'],kernel,profile)

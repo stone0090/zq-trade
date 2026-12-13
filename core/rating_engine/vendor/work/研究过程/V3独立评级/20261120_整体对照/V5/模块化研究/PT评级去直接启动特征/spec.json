@@ -1,0 +1,25 @@
+{
+  "status": "specified_before_run",
+  "hypothesis": "PT评级不应借启动柱实体、缺口和收线力度判定此前平台质量；只移除现有PT评级头的直接启动特征，保留价带候选与排序",
+  "factor": "PT grade head input columns: remove selected-level distance to confirmation close and gap/body/margin/rejection fields in appended market context",
+  "removed_columns": [
+    36,
+    46,
+    47,
+    48,
+    49
+  ],
+  "schema": "45 selected-level fields + 21 market context fields = 66; preserve all other columns",
+  "fixed": [
+    "当前冻结selector与其候选生成",
+    "来源cluster和profile分折",
+    "用原内层排除自身source的价带选择产生评级训练输入",
+    "StandardScaler+LogisticRegression C=.05 class_weight=balanced max_iter600",
+    "A/B替换置信门槛.75及三次上沿反应保护",
+    "其余维度、入口定位和机会分组逻辑"
+  ],
+  "verification": "重建评级训练设计，使用原模型StandardScaler均值/方差核对；不重新拟合对照头，不重放旧全库",
+  "interpretation": "这只消除评级头的直接字段；selector及其置信间隔仍可能带间接确认时点信息，不宣称已完成PT全模块因果隔离",
+  "primary": "给定入口PT137项与自动182整例/601平铺/182分组，开发及已曝光验证得失",
+  "cache": "先计算新旧候选评级；不可能改变review决策的案例复用冻结回执，仅变化案例重推完整自动依赖链"
+}

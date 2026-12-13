@@ -270,9 +270,10 @@ def init_db():
         migrate_gt_samples(conn)
         from web.services.gt_inputs import migrate as migrate_gt_inputs
         migrate_gt_inputs(conn)
-        from web.services.gt_rating import RELEASE_SHA, install as install_gt_rating
+        from web.services.gt_rating import RELEASE_SHA, active_view_release, install as install_gt_rating
         install_gt_rating(conn)
-        _migrate_gt_system_grades(conn, RELEASE_SHA)
+        # Register triggers on every schema, but leave historical projections intact.
+        _migrate_gt_system_grades(conn, RELEASE_SHA if active_view_release(conn) == RELEASE_SHA else None)
         from web.services.gt_context import migrate as migrate_gt_context
         migrate_gt_context(conn)
         from web.services.gt_annotation_review import migrate as migrate_annotation_review

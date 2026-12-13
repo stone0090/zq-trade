@@ -3,11 +3,10 @@ import hashlib
 import json
 from math import isfinite
 
-from web.services.gt_rule_versions import DIMS
-
 PASSING = {'B', 'A', 'S'}
 NAMES = {'dl': '整理独立性', 'pt': '平台测试', 'lk': '轮廓', 'sf': '释放阶段',
          'ty': '调整尾部', 'dn': '动能'}
+DIMS = tuple(NAMES)
 
 
 def market_digest(dataset):

@@ -1,0 +1,157 @@
+{
+  "0a2ea5c4-6284-5e5d-a6b9-eb932c42f85e": {
+    "detail": {
+      "lines": {
+        "dl": "同价带复核记录了 6 次接触，其中 2 次通过实体条件。",
+        "lk": "轮廓初判 C，轮廓合并后 C。实测区间 K316–K427。"
+      },
+      "marks": {
+        "dl": [
+          315,
+          427
+        ],
+        "lk": [
+          315,
+          426
+        ]
+      }
+    },
+    "receipt_sha": "eddcf60f35e2985ef7565152a963157569dac6c1bba003e233497c5254e64847",
+    "source": "legacy_e8376b032a7d:0a2ea5c4-6284-5e5d-a6b9-eb932c42f85e",
+    "source_sha": "3deded463df1a602f3b88fe5246808489bf3c2fdeb16e4e6e0394ab87f37d736"
+  },
+  "163befd9-c69e-4f24-a7ac-5e3d683f65a5": {
+    "detail": {
+      "lines": {
+        "dl": "同价带复核记录了 5 次接触，其中 2 次通过实体条件。"
+      },
+      "marks": {
+        "dl": [
+          267,
+          299
+        ]
+      }
+    },
+    "receipt_sha": "5f93894b63d3eb78f9573a4dcf2f0429c62db52f711be9812a904398610e6fc5",
+    "source": "legacy_e8376b032a7d:163befd9-c69e-4f24-a7ac-5e3d683f65a5",
+    "source_sha": "6850abc28882953289eafa4b64ece0cc48e9d5883bbb2fe24421fe59383984c8"
+  },
+  "17f0f0ff-4f5f-5382-ab4f-487ea48bbefc": {
+    "detail": {
+      "lines": {
+        "dl": "同价带复核记录了 6 次接触，其中 3 次通过实体条件。"
+      },
+      "marks": {
+        "dl": [
+          460,
+          496
+        ]
+      }
+    },
+    "receipt_sha": "d32badebf5b66631d4cd95db77c0cda645b0c3bb5a841a361b9638c51a8b41e4",
+    "source": "legacy_e8376b032a7d:17f0f0ff-4f5f-5382-ab4f-487ea48bbefc",
+    "source_sha": "aea8bd12441eeba7b6790c903a9f54fa3196c47a5ef89e3a3a29874fc32dc7ee"
+  },
+  "1c4f119c-fba3-4543-b348-540a1b81da64": {
+    "detail": {
+      "lines": {
+        "dl": "同价带复核记录了 5 次接触，其中 3 次通过实体条件。",
+        "dn": "动能测量从 K458 起算。按所选方向的实体长度为 +0.35、+0.540001。",
+        "lk": "轮廓初判 A，轮廓合并后 A。实测区间 K343–K457。",
+        "pt": "平台复核价带 20.9447–21.1453。复核区间 K343–K457。",
+        "sf": "在先推进均未收出各自起点之前的已见摆动范围，随后回到该范围。K458才跳过本段原高低边并收在平台外侧，按 1st 复核。",
+        "ty": "尾部 K452–K457，启动 K458。"
+      },
+      "marks": {
+        "dl": [
+          342,
+          458
+        ],
+        "dn": [
+          457,
+          458
+        ],
+        "lk": [
+          342,
+          456
+        ],
+        "pt": [
+          342,
+          456,
+          20.94474515914917,
+          21.14525499343872
+        ],
+        "ty": [
+          451,
+          456
+        ]
+      }
+    },
+    "receipt_sha": "31b3167d868105e23026bf48bd539e35d66ff301743fee8999e9410aa5de788f",
+    "source": "legacy_e8376b032a7d:1c4f119c-fba3-4543-b348-540a1b81da64",
+    "source_sha": "5faad392b107ec8689146cab6b8eda74c58abd31f18b8546212a0b33432c2ba9"
+  },
+  "71ddb8e1-b68b-5cff-b069-402a31fb2aef": {
+    "detail": {
+      "lines": {
+        "dl": "同价带复核记录了 7 次接触，其中 3 次通过实体条件。"
+      },
+      "marks": {
+        "dl": [
+          368,
+          399
+        ]
+      }
+    },
+    "receipt_sha": "1776634373c4471b684dcf4f56b0f6342b7189e8f4855a6cccde9a7c72a60526",
+    "source": "legacy_e8376b032a7d:71ddb8e1-b68b-5cff-b069-402a31fb2aef",
+    "source_sha": "5ceb13b128881ff5b6e7b4d0db4a613d3c94888b5c22333889dff878f257bcef"
+  },
+  "9c85c84e-c0e1-53d1-9ac7-7c8a336ba533": {
+    "detail": {
+      "lines": {},
+      "marks": {}
+    },
+    "receipt_sha": "202561be59d78e5cacdc8e652bc35d4282d12db404083dac117d608e74d2100d",
+    "source": "legacy_e8376b032a7d:9c85c84e-c0e1-53d1-9ac7-7c8a336ba533",
+    "source_sha": "c99c3f05a0cbd68875e3008f5558f4eeb3dbe0273498a67c164d54d6a8c98b1a"
+  },
+  "adab7a13-44f9-5282-a601-1015d2bbe183": {
+    "detail": {
+      "lines": {},
+      "marks": {}
+    },
+    "receipt_sha": "c44d92e5cec40c57cd971112d4916ff958c93b871fbad73e75cd1bde7b77c186",
+    "source": "legacy_e8376b032a7d:adab7a13-44f9-5282-a601-1015d2bbe183",
+    "source_sha": "dde88aa1190ce9eeea9ac2139e62504677ba65ca847b5012b0899f048e771b13"
+  },
+  "c57a240d-6b6d-4dd1-b005-05580dc4363a": {
+    "detail": {
+      "lines": {
+        "lk": "轮廓初判 B，轮廓合并后 B。实测区间 K157–K234。",
+        "pt": "平台复核价带 34.464–34.496，观察区间 K157–K234。",
+        "sf": "释放核验使用结构 K157–K237。窗内最高动作分对应 K157–K165。",
+        "ty": "尾部 K226–K233，启动 K235。"
+      },
+      "marks": {
+        "lk": [
+          156,
+          233
+        ],
+        "pt": [
+          156,
+          233,
+          34.464,
+          34.495999999999995
+        ],
+        "ty": [
+          225,
+          232
+        ]
+      }
+    },
+    "receipt_sha": "52fa855bbf70296b65a5c22a95ce1b8662bf6f92747b6d7cbebac0c7f31d2157",
+    "source": "legacy_e8376b032a7d:c57a240d-6b6d-4dd1-b005-05580dc4363a",
+    "source_sha": "e34cc990b228bc7fadfd0d0e85e0994fe6f9fede185adfb238565d89d6ff2ef5"
+  }
+}

@@ -1,22 +1,23 @@
 """Install the sealed live adapter chain for frozen hourly markets."""
-import importlib
 import json
 import os
 from pathlib import Path
 import runpy
 import sys
-from .config import RatingEngineConfig, RELEASE_SHA, NATIVE_SHA, NONRATING_DRIFT_ALLOWLIST
-from .manifest import verify_manifest
+from .config import RatingEngineConfig, RELEASE_SHA, NATIVE_SHA
+from .manifest import verify_manifest, _is_repository_manifest
 from . import dl_failed_departure
 
 
 def build_runtime(config: RatingEngineConfig | None = None, *, verify: bool = True) -> dict:
-    config = config or RatingEngineConfig()
+    config = config or RatingEngineConfig.vendored()
     for name in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'VECLIB_MAXIMUM_THREADS'):
         os.environ[name] = '1'
-    manifest_info = verify_manifest(config) if verify else {'allowed_drift': []}
+    if verify:
+        if not _is_repository_manifest(config) or verify_manifest(config)['release'] != RELEASE_SHA:
+            raise ValueError('Rating runtime requires the active repository release')
     runtime = runpy.run_path(str(config.worker_path))
-    runtime['main'].__globals__.update(MANIFEST=config.manifest_path, PACKAGES=config.packages_dir, REPOSITORY=config.repo_root)
+    runtime['main'].__globals__.update(MANIFEST=config.manifest_path, REPOSITORY=config.repo_root)
     gate = config.patch_path('retained_gate_family')
     runpy.run_path(str(gate))['install'](runtime)
     gate = config.patch_path('quote_prefix')
@@ -55,31 +56,6 @@ def build_runtime(config: RatingEngineConfig | None = None, *, verify: bool = Tr
     runpy.run_path(str(double_break))['install'](runtime)
     dl_balance_rule = config.patch_path('dl_recover_balance')
     runpy.run_path(str(dl_balance_rule))['install'](runtime, qualification_bindings, NATIVE_SHA, str(dl_reversal), rerate)
-    if manifest_info['allowed_drift']:
-        # The historical PT constructor validates the same two nonrating files
-        # again. Scope its compatibility to these verified exact paths and to
-        # this evaluation; all other digests use the original implementation.
-        formal = importlib.import_module('scripts.gt_rating_173')
-        expected = json.loads(config.manifest_path.read_bytes())['files']
-        allowed = {str((config.repo_root / rel).resolve()) for rel in NONRATING_DRIFT_ALLOWLIST}
-        expected = {str(Path(p).resolve()): sha for p, sha in expected.items() if str(Path(p).resolve()) in allowed}
-        original_rate = runtime['rate']
-
-        def rate(market, release):
-            original_sha = formal.sha
-
-            def compatible_sha(path):
-                actual = original_sha(path)
-                return expected.get(str(Path(path).resolve()), actual)
-
-            formal.sha = compatible_sha
-            try:
-                return original_rate(market, release)
-            finally:
-                formal.sha = original_sha
-
-        runtime['rate'] = rate
-        runtime['main'].__globals__['rate'] = rate
     return runtime
 
 
@@ -92,5 +68,5 @@ def evaluate_market(market: dict, *, runtime: dict | None = None, config: Rating
 def main(config: RatingEngineConfig | None = None) -> None:
     runtime = build_runtime(config, verify=True)
     market = json.loads(sys.stdin.readline())
-    result = runtime['rate'](market, RELEASE_SHA)
+    result = evaluate_market(market, runtime=runtime)
     print(json.dumps(result, ensure_ascii=False, allow_nan=False), flush=True)

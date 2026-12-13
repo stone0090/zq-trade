@@ -17,7 +17,7 @@ from evaluate_v3_frozen import analyze, fingerprint, read, save, validate_input
 from v3_candidate_replay import select_event
 from v3_entry_benchmark import features
 from v3_entry_events import DIMS, gated, measure_entry, measure_repeated_tests
-from web.services.opportunity_horizon import LABELS
+from core.opportunity_horizon import LABELS
 
 
 def geometry(bars, side):

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import joblib
 import numpy as np
-from .audit import read
+from .audit import model_spec_digest, read
 from .contracts import digest
 from .dl_feature_scope import keep,schema
 from .dl_preserved_veto import predict as candidate_predict
@@ -27,7 +27,7 @@ class DLResearchBundle:
 def load(study,profile):
     previous=load_previous(study,profile);base=previous.previous.previous.previous.previous.previous.original[0];folder=Path(study)/'V5/模块化研究/DL直接启动量与旧评级依赖';saved=joblib.load(folder/'no_both'/f'{profile}.joblib');keys=base['features'];indices=keep(keys,'no_both');names=schema(keys)
     if saved.get('policy')!='no_both' or saved.get('keep')!=list(indices) or saved['features']!=[names[i] for i in indices]:raise ValueError('Expected named DL input restriction')
-    if saved['spec_sha']!=digest(read(folder/'spec.json')) or set(saved['train_clusters'])!=set(base['train_clusters']):raise ValueError('DL head provenance mismatch')
+    if saved['spec_sha']!=model_spec_digest(folder/'spec.json') or set(saved['train_clusters'])!=set(base['train_clusters']):raise ValueError('DL head provenance mismatch')
     model=saved['model']
     if model.n_features_in_!=66 or not np.array_equal(model.classes_,['C','S']):raise ValueError('Expected66-column C/S DL head')
     if model.get_params()!=base['grades']['dl'].get_params():raise ValueError('Frozen DL parameters changed')

@@ -217,5 +217,18 @@ class RegistryTests(unittest.TestCase):
         self.assertEqual(self.conn.execute('SELECT COUNT(*) FROM gt_current_ratings').fetchone()[0], 0)
 
 
+class WorkerProjectionTests(unittest.TestCase):
+    def test_pt_mark_without_line_replaces_only_the_mark(self):
+        from web.services.gt_rating_basis_worker import display
+
+        mark = [106, 237, 14.43, 14.495]
+        receipt = {
+            'prediction': {'grades': {'dl': 'S', 'pt': 'A', 'dn': '不适用'}},
+            'basis': {'changed_dimensions': ['pt'], 'pt_mark': mark},
+        }
+        result = display(receipt, {'lines': {'pt': '原价带说明'}, 'marks': {'pt': [1, 20]}})
+        self.assertEqual(result, {'receipt': receipt, 'lines': {}, 'marks': {'pt': mark}})
+
+
 if __name__ == '__main__':
     unittest.main()

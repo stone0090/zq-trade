@@ -1,0 +1,32 @@
+{
+  "version": 1,
+  "factor": "Only the LK A/B grading estimator family changes: standardized LogisticRegression to standardized fixed shallow RandomForest.",
+  "forest_parameters": {
+    "n_estimators": 128,
+    "max_depth": 3,
+    "min_samples_leaf": 6,
+    "max_features": 1.0,
+    "class_weight": null,
+    "random_state": 421,
+    "n_jobs": 1
+  },
+  "training": "Exact frozen14-feature sample order, targets, unweighted original source cohorts, same supplied training parents and legacy launch cutoff; reproduce all5 LR and scaler controls before forest.",
+  "unchanged": "14 features, missing evidence, C/S fallback, existing .65 confidence gate, actual prerequisite assembly, all PT/context/clock/grouping algorithms.",
+  "evidence": "Six explicit shoulder ranges are all already-exposed development A examples; no fitting to their coordinates, no claim of full shoulder truth or novel blind validation.",
+  "rationale": "Compare a fixed piecewise classifier on the existing local-pullback and posthead distribution facts; no new cutoff or hypothesis feature is introduced.",
+  "frozen_sha256": {
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK局部加头后分布/fold-3.joblib": "23f3179e21984d95c73aa3cc490b9cc32ddb9aca63d51374dad0361f1c337057",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK局部加头后分布/fold-1.joblib": "f265ff601124d9332be0d5871425e9e55a8a9212f8639103466ae7336b9fe687",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK局部加头后分布/fold-2.joblib": "fcbc047bb2e95c3155d5a567d12bcedaf077e979f62e389063859e14f7d9ad38",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK局部加头后分布/fold-0.joblib": "ae405081c8d31ddd291d0c5fb32d744b9574871a931c653329a4430da7bcabbf",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK局部加头后分布/development.joblib": "a6241ad7aba192b831f33efdb07b8904191f611275279c981adf64d1e6ad3009",
+    "scripts/v3_benchmark/modular_v5/lk_shallow_runtime.py": "9a27ca7f0695f30895b24068fca5a0fd6e45907f0bf737794fe4d55679ea2a02",
+    "scripts/v3_benchmark/modular_v5/lk_shallow_benchmark.py": "d871859d1ae9f902244a36653cac49f4e6b6a8ad7e0c88de33b5b020b2597caf",
+    "scripts/v3_benchmark/modular_v5/lk_posthead.py": "dc63af3898b208045b4528e016e43f49b2903cb8e2301bb81c8c02e87a2adb2b",
+    "scripts/v3_benchmark/modular_v5/lk_saved_candidate.py": "76d6777325ba820f9bf51e1ca33aa94ec627c9538175e8fa0b089ed27f2c48cf"
+  },
+  "cases": 182,
+  "cells": 601,
+  "groups": 182,
+  "unscored_items": 491
+}

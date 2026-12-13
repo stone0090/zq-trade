@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "factor": "Only unweighted C estimator family changes: standardized LR to standardized fixed shallow RF.",
+  "forest_parameters": {
+    "n_estimators": 128,
+    "max_depth": 3,
+    "min_samples_leaf": 6,
+    "max_features": 1.0,
+    "class_weight": null,
+    "random_state": 421,
+    "n_jobs": 1
+  },
+  "unchanged": "All15 named facts, samples/targets/source groups and order, empirical class frequencies, threshold.65, frozen A/B head, market parent/clock and actual downstream gates.",
+  "rationale": "Contrast piecewise C evidence with the linear gate; do not tune thresholds to the observed false-C cases. Same shallow architecture as the frozen A/B head.",
+  "scope": "Exposed frozen182; no case IDs or labels in inference; no novel blind-set claim.",
+  "frozen_sha256": {
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK独立C经验先验对照/fold-3.joblib": "b5f7b67e0931447663b204c68e9c01cf3cfb25ddf2a0965281b9f58055d62dcb",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK独立C经验先验对照/fold-1.joblib": "78ea5bb2dd1e62da9f6890bf6ba154ac6fd0dd3d0499d68538fd21334afeefb6",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK独立C经验先验对照/fold-2.joblib": "71d95a67aa1ff278b62c61b7c6db9e387dbc51c876577a1d8798c44b58c3d3c6",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK独立C经验先验对照/fold-0.joblib": "bc23769aa0a65cc3ff1d23cc2a2fb7f2c4d6e73dc1719654f2c0d7f4bc2f6844",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK独立C经验先验对照/development.joblib": "b88545aa4fd78c8cc33baa5cc770a2da87a12071e0d538f3844abb2e43beae8d",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK独立C否决输入盘点/training_designs.json": "af270761a9cbd616b976909fc765fa703c8427003312e2b63a9ff5cf0b0cdc0a",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK独立C否决输入盘点/current_context_inputs.json": "7d55dce144e3ba80811b5542fdb2fcc11301772a791abc8e2d1f12ebce0b8f04",
+    "scripts/v3_benchmark/modular_v5/lk_c_forest_benchmark.py": "c5d444c877021400584661d33d401f62d129b28367d653556afca0edc1fa0077",
+    "scripts/v3_benchmark/modular_v5/lk_c_evaluation.py": "9d0908ccc41d592e5a749de00227e13fd46efd1d45902447678d1883ce6e14f2",
+    "scripts/v3_benchmark/modular_v5/lk_c_evidence.py": "f8ea0291e3ae007727882f80fc26b2808f422bc36808977e42085a44e8083c36",
+    "scripts/v3_benchmark/modular_v5/lk_c_runtime.py": "f5a0c27b387bc543103eed3defa3b907b76cffd803cea1a9f608dbcd330012b1"
+  },
+  "cases": 182,
+  "cells": 601,
+  "groups": 182,
+  "unscored_items": 491
+}

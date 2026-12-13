@@ -4,39 +4,14 @@ Research's fresh-HTTP contract is unchanged. Failed refreshes never fall back
 to an older bucket, and old unqualified CSV files are not treated as live input.
 """
 import hashlib,json,logging
-from datetime import datetime,timedelta,timezone
-from zoneinfo import ZoneInfo
+from datetime import datetime,timezone
 import pandas as pd
 from web import config
-from web.services.opportunity_horizon import session_slots,ZONES
-from web.services.market_clock import validate_analysis_time
+from core.data.market_clock import analysis_mode as analysis_mode, latest_bucket as latest_bucket
+from core.data.quote_digest import digest as digest
 from web.services.research_quotes import fetch_research_bars
 
 logger=logging.getLogger(__name__)
-
-def latest_bucket(market,now):
-    day=now.astimezone(ZoneInfo(ZONES[market])).date()
-    # Includes full close and half-day buckets, even while the market is shut.
-    for offset in range(40):
-        slots=[s-timedelta(minutes=1) for s in session_slots(market,day-timedelta(days=offset)) if s-timedelta(minutes=1)<=now]
-        if slots:return max(slots)
-    raise ValueError('缺少最近完整小时边界')
-
-def digest(value):
-    return hashlib.sha256(json.dumps(value,sort_keys=True,ensure_ascii=False,separators=(',',':'),allow_nan=False).encode()).hexdigest()
-
-def analysis_mode(market,value,now=None):
-    """Analyze the latest completed session even before today's first full bar.
-
-    This does not qualify a real-time alert; delivery still checks wall-clock
-    freshness and the actual current session independently.
-    """
-    now=now or datetime.now(timezone.utc)
-    try:return validate_analysis_time(market,value,now,include_hk_auction=market=='hk')
-    except ValueError:
-        reference=latest_bucket(market,now)
-        validate_analysis_time(market,value,reference,include_hk_auction=market=='hk')
-        return 'closed'
 
 def fetch_bars(symbol,market,*,receipt_dir=None,now=None):
     now=now or datetime.now(timezone.utc)

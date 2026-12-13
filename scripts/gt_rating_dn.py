@@ -10,7 +10,7 @@ from core.rating_engine.config import RatingEngineConfig, RELEASE_SHA
 from core.rating_engine import pipeline
 
 MARKET_CANDIDATE = True
-WORKER = str(RatingEngineConfig().worker_path)
+WORKER = str(RatingEngineConfig.vendored().worker_path)
 
 
 def main():

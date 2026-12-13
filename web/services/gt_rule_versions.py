@@ -15,10 +15,10 @@ from tempfile import TemporaryDirectory
 from uuid import UUID, uuid4
 
 from web.services.gt_inputs import original_evidence
+from web.services.gt_rating_display import DIMS
 from web.services.gt_replay import validate_frozen_frame
 
 VERSIONS = ('V1', 'V2', 'V3')
-DIMS = ('dl', 'pt', 'lk', 'sf', 'ty', 'dn')
 
 
 def derived_bar_ends(source, basis, *, bars=None):
@@ -83,33 +83,38 @@ def legacy_us_closed_prefix(source, frame):
 
 
 def read_snapshot(database, stock_id):
-    if str(UUID(stock_id)) != stock_id:
-        raise ValueError('样本 ID 格式不正确')
     with closing(sqlite3.connect(database.resolve().as_uri() + '?mode=ro', uri=True)) as db:
         db.row_factory = sqlite3.Row
         db.execute('BEGIN')
-        row = db.execute('SELECT * FROM stocks WHERE id=? AND is_gt_sample=1', (stock_id,)).fetchone()
-        if row is None:
-            raise LookupError('没有找到 GT 样本')
-        stock = dict(row)
-        source = original_evidence(stock)
-        if (source.get('dataset') or {}).get('period') != '1h' and db.execute(
-            "SELECT 1 FROM sqlite_master WHERE name='gt_analysis_inputs' AND type='table'"
-        ).fetchone():
-            prepared = db.execute(
-                '''SELECT evidence_json FROM gt_analysis_inputs
-                    WHERE stock_id=? AND cutoff=? AND original_sha256 IS ?''',
-                (stock_id, stock['kline_end_time'], source.get('sha256')),
-            ).fetchone()
-            if prepared:
-                source = json.loads(prepared['evidence_json'])
+        return snapshot_from_connection(db, stock_id)
+
+
+def snapshot_from_connection(db, stock_id):
+    """Resolve the frozen rating input within the caller's SQLite snapshot."""
+    if str(UUID(stock_id)) != stock_id:
+        raise ValueError('样本 ID 格式不正确')
+    row = db.execute('SELECT * FROM stocks WHERE id=? AND is_gt_sample=1', (stock_id,)).fetchone()
+    if row is None:
+        raise LookupError('没有找到 GT 样本')
+    stock = dict(row)
+    source = original_evidence(stock)
+    if (source.get('dataset') or {}).get('period') != '1h' and db.execute(
+        "SELECT 1 FROM sqlite_master WHERE name='gt_analysis_inputs' AND type='table'"
+    ).fetchone():
+        prepared = db.execute(
+            '''SELECT evidence_json FROM gt_analysis_inputs
+                WHERE stock_id=? AND cutoff=? AND original_sha256 IS ?''',
+            (stock_id, stock['kline_end_time'], source.get('sha256')),
+        ).fetchone()
+        if prepared:
+            source = json.loads(prepared['evidence_json'])
     frame, _ = validate_frozen_frame(stock, source)
     return legacy_us_closed_prefix(verified_cn_bar_ends(source), frame)
 
 
 def run_worker(arguments, payload=None):
     process = subprocess.run(
-        [sys.executable, '-I', *map(str, arguments)], input=payload, capture_output=True,
+        [sys.executable, '-I', '-B', *map(str, arguments)], input=payload, capture_output=True,
         text=True, encoding='utf-8', check=True, timeout=90,
     )
     return json.loads(process.stdout)

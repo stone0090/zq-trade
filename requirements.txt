@@ -1,6 +1,14 @@
 # 数据处理
 pandas>=2.0.0
-numpy>=1.24.0
+numpy==2.5.3
+
+# 冻结评级运行时。模型反序列化与推理使用已验收的 ML 版本。
+cloudpickle==3.1.2
+joblib==1.6.0
+narwhals==2.28.0
+scikit-learn==1.9.1
+scipy==1.18.1
+threadpoolctl==3.8.0
 
 # 数据可视化
 matplotlib>=3.7.0

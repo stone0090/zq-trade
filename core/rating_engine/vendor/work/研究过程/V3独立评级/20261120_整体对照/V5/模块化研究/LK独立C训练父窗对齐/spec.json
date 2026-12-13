@@ -1,0 +1,33 @@
+{
+  "version": 1,
+  "factor": "Reference versus current market-only training parents for the fixed C forest; isolate row availability and extra known-label coverage.",
+  "arms": [
+    "full_reference_frozen53",
+    "common_reference",
+    "common_market",
+    "all_market"
+  ],
+  "cohorts": "Common reference/market use identical original-reference targets and order; all_market appends newly usable development LK labels without registered reference parents, sorted after common rows. No validation labels used.",
+  "source_isolation": "Reuse verified source-nested parents for original81 frames; remaining development LK rows use existing60 own/outer-source-excluded PT selectors. No selector refit. Missing local pullbacks keep a mask; missing parent remains missing.",
+  "unchanged": "Named partial15 facts, unweighted128-tree depth3 leaf6 forest, threshold.65, A/B head, automatic clock/parent and other five heads.",
+  "controls": "Reproduce oldC scaler and all640 trees before fitting; same cohort distinguishes frame effect from deletion or added-label effects.",
+  "scope": "Exposed182 frozen cases; current input geometry stays market-derived, GT parent never enters inference. Preserve491 unscored slots.",
+  "frozen_sha256": {
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK独立C浅层森林/fold-3.joblib": "d9bd04f33d42ff6f95a00287f5b2ba0bb5185be8219b1b3a568ed9182154b888",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK独立C浅层森林/fold-1.joblib": "23509db8534c6c15bef226f2617a6cc4dfffb5a60cffbbefea2b380395ba23f7",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK独立C浅层森林/fold-2.joblib": "578f1a78afefa47ce21386abf7f93b332d6162309f5d67cfd7fd26ef2a3f1ea6",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK独立C浅层森林/fold-0.joblib": "027e9142603d15937ad9f6a54081821b33a5051f2a70983208de918c6612ffcb",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK独立C浅层森林/development.joblib": "5812fa53c32e0a2914283bb5fb0a1fd84e48bc241241d16c187ed2f4c2361868",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK独立C否决输入盘点/training_designs.json": "af270761a9cbd616b976909fc765fa703c8427003312e2b63a9ff5cf0b0cdc0a",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK训练父窗来源内层对齐/coverage.json": "1edfb26f38fc21e166817a20a2e1efe616817745b9922f6088e598f2312d3eb2",
+    "研究过程/V3独立评级/20261120_整体对照/V5/模块化研究/LK训练父窗来源内层对齐/nested_selector_receipts.json": "97ad75f646b6bc9d681458d804fdd1b7a0f276024418e4c0e811cb6e4d510802",
+    "scripts/v3_benchmark/modular_v5/lk_c_parent_alignment.py": "b23beaafa478e81f63d711303f191e62aaf2f53f7f36243e422ea61c5e73b3fa",
+    "scripts/v3_benchmark/modular_v5/lk_c_trial_v6.py": "a27ad1f685c9c9168912fadb7ad6f3aed9786d750577a64d646243f4fbce6ce8",
+    "scripts/v3_benchmark/modular_v5/lk_partial.py": "a200c73023fe1a3a97c6667e0ed742997cffbec101253123b32aeff0185c307d",
+    "scripts/v3_benchmark/modular_v5/lk_input_producer.py": "1e992072c0ee57aba2a55a5656e4e721978e10a4a5262f849c915273f7e055bc"
+  },
+  "cases": 182,
+  "cells": 601,
+  "groups": 182,
+  "unscored_items": 491
+}

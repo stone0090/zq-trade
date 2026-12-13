@@ -163,6 +163,8 @@ class ArchitectureTests(unittest.TestCase):
     def test_repository(self):
         result = architecture.run_checks(ROOT)
         self.assertTrue(result['ok'], result)
+        self.assertEqual(result['checks']['core_no_web_imports']['allowed_legacy'], [])
+        self.assertEqual(result['violations'], [])
 
     def test_fake_repositories(self):
         with tempfile.TemporaryDirectory(prefix='zq-architecture-') as temporary:
@@ -171,7 +173,9 @@ class ArchitectureTests(unittest.TestCase):
             (root/'.gitignore').write_text('\n'.join(architecture.REQUIRED_IGNORE))
             self.assertTrue(architecture.run_checks(root)['ok'])
             bad = root/'core/bad.py'
-            for code in ('import web.app', 'from web.services import x', 'def broken(:'):
+            for code in ('import web.app', 'from web.services import x', '__import__("web.app")',
+                         'import importlib as lib\nlib.import_module("web.app")',
+                         'from importlib import import_module as load\nload("web.app")', 'def broken(:'):
                 bad.write_text(code)
                 self.assertFalse(architecture.run_checks(root)['ok'])
             result = subprocess.run([sys.executable, '-B', str(ROOT/'scripts/check_architecture.py'),
@@ -180,15 +184,34 @@ class ArchitectureTests(unittest.TestCase):
             self.assertFalse(json.loads(result.stdout)['checks']['py_compile_all']['ok'])
             bad.write_text('x = 1')
             (root/'core/data').mkdir()
-            (root/'core/data/fetcher.py').write_text('import web.app')
-            allowed = architecture.run_checks(root)['checks']['core_no_web_imports']
-            self.assertTrue(allowed['ok'])
-            self.assertEqual(len(allowed['allowed_legacy']), 1)
+            fetcher = root/'core/data/fetcher.py'
+            fetcher.write_text('import web.app')
+            imports = architecture.run_checks(root)['checks']['core_no_web_imports']
+            self.assertFalse(imports['ok'])
+            self.assertEqual(imports['allowed_legacy'], [])
+            self.assertEqual(imports['errors'], ['core/data/fetcher.py:1: web import'])
+            fetcher.unlink()
             (root/'core/rating_engine/bad.py').write_text('x = "/Users/foo"')
             self.assertFalse(architecture.run_checks(root)['checks']['no_hardcoded_user_paths']['ok'])
             (root/'core/rating_engine/bad.py').write_text('x = "/Us" "ers/foo"')
             self.assertFalse(architecture.run_checks(root)['checks']['no_hardcoded_user_paths']['ok'])
             (root/'core/rating_engine/bad.py').write_text('x = 1')
+            targets = (
+                'core/rating_engine/vendor/work/nested.py',
+                'core/rating_engine/vendor/work/manifest.json',
+                'core/data/nested/clock.py',
+                'core/opportunity_horizon.py',
+                'scripts/gt_rating_dn.py',
+                'web/services/gt_rating_basis_worker.py',
+            )
+            for relative in targets:
+                path = root/relative
+                path.parent.mkdir(parents=True, exist_ok=True)
+                value = ('/Users/example/Documents/Work' if path.suffix == '.json'
+                         else '/Users/example/.local/share/zq-trade/gt173')
+                path.write_text(json.dumps(value))
+            violations = architecture.run_checks(root)['violations']
+            self.assertCountEqual(violations, [f'{path}:1: hardcoded user path' for path in targets])
             for rule in architecture.REQUIRED_IGNORE:
                 (root/'.gitignore').write_text('\n'.join(r for r in architecture.REQUIRED_IGNORE if r != rule))
                 self.assertFalse(architecture.run_checks(root)['checks']['gitignore_hygiene']['ok'])

@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import runpy
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -32,7 +33,8 @@ class Contracts(unittest.TestCase):
 
     def test_entry_and_exports(self):
         entry = runpy.run_path(str(ROOT / 'scripts/gt_rating_dn.py'))
-        self.assertEqual(entry['RELEASE_SHA'], 'e8376b032a7d0ab0f42b98c2c9938b1eab529abcf2e482d7002196b68d82feab')
+        self.assertEqual(entry['RELEASE_SHA'], config.RELEASE_SHA)
+        self.assertNotEqual(config.RELEASE_SHA, config.BASE_RELEASE)
         self.assertIs(entry['MARKET_CANDIDATE'], True)
         self.assertTrue(callable(entry['main']))
         from web.services import dl_failed_departure as shim
@@ -166,7 +168,7 @@ class ManifestTests(unittest.TestCase):
         self.release.write_text(json.dumps({'files': {str(p): manifest.file_sha256(p) for p in (self.allowed,self.other)}}))
         self.cfg = config.RatingEngineConfig(repo_root=self.root, coord_root=self.root,
                 packages_dir=self.root/'packages', manifest_path=self.release)
-        for target, value in [('RELEASE_SHA', manifest.file_sha256(self.release)),
+        for target, value in [('BASE_RELEASE', manifest.file_sha256(self.release)),
                 ('FROZEN_JSON_SPECS', ()), ('PATCH_SPECS', (config.PatchSpec('adapter','adapter.py', manifest.file_sha256(self.adapter),'bad adapter','python'),))]:
             context = patch.object(manifest, target, value)
             context.start()
@@ -223,6 +225,85 @@ class ManifestTests(unittest.TestCase):
             self.assertTrue((destination/'mirror_manifest.json').is_file())
             for entry in result['files']:
                 self.assertEqual(manifest.file_sha256(destination/entry['path']), entry['sha256'])
+
+
+class RepositorySealTests(unittest.TestCase):
+    def test_deterministic_seal_and_strict_verification(self):
+        from hashlib import sha256
+        from core.rating_engine import seal
+        from scripts.seal_rating_bundle import atomic_write
+
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            # Exercise the same repository shape and relative paths at a different root.
+            shutil.copytree(ROOT / seal.ENGINE, root / seal.ENGINE,
+                            ignore=shutil.ignore_patterns('__pycache__', '*.pyc'))
+            sources = seal.source_index(ROOT)
+            for name in {*seal.EXTRA_FILES, seal.LOCK,
+                         *(key.removeprefix('repo/') for key in sources if key.startswith('repo/')),
+                         *(p.relative_to(ROOT).as_posix() for p in (ROOT / 'web/services').glob('gt_rating_basis*.py'))}:
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(ROOT / name, target)
+            document = seal.generate_manifest(root)
+            canonical = seal.canonical(document)
+            self.assertEqual(canonical, (ROOT / seal.MANIFEST).read_bytes())
+
+            def write(document):
+                data = seal.canonical(document)
+                atomic_write(root / seal.MANIFEST, data)
+                atomic_write(root / seal.ACTIVE, seal.canonical(
+                    {'manifest': seal.MANIFEST, 'release_sha': sha256(data).hexdigest()}))
+
+            write(document)
+            self.assertTrue(seal.audit(root)[0]['ok'])
+            source_index = root / seal.SOURCE_INDEX
+            source = source_index.read_bytes()
+            source_index.unlink()
+            with self.assertRaisesRegex(ValueError, 'Missing vendor source index'):
+                seal.audit(root)
+            source_index.write_bytes(source + b' ')
+            with self.assertRaisesRegex(ValueError, 'source index digest differs'):
+                seal.audit(root)
+            source_index.write_bytes(source)
+            files = {name: digest for name, digest in document['files'].items() if name != seal.SOURCE_INDEX}
+            write({**document, 'files': files})
+            with self.assertRaisesRegex(ValueError, 'absent from release manifest'):
+                seal.audit(root)
+            write(document)
+            vendor_cache = root / seal.VENDOR / '__pycache__'
+            vendor_cache.mkdir()
+            stray = root / seal.VENDOR / 'orphan.pyc'
+            stray.touch()
+            self.assertEqual(seal.audit(root)[0]['bytecode_artifacts'],
+                             [str(vendor_cache.relative_to(root)), str(stray.relative_to(root))])
+            self.assertFalse(seal.audit(root)[0]['ok'])
+            vendor_cache.rmdir()
+            stray.unlink()
+            outside = root / 'web/services/gt_rating_display.pyc'
+            outside.touch()
+            self.assertTrue(seal.audit(root)[0]['ok'])
+            self.assertEqual(seal.audit(root, strict_no_pyc=True)[0]['bytecode_artifacts'],
+                             ['web/services/gt_rating_display.pyc'])
+            self.assertFalse(seal.audit(root, strict_no_pyc=True)[0]['ok'])
+            with (root / seal.MANIFEST).open('ab') as stream:
+                stream.write(b' ')
+            with self.assertRaisesRegex(ValueError, 'digest differs'):
+                seal.audit(root)
+            for path in ('/absolute/file', '../escape', '.'):
+                invalid = {**document, 'files': {**document['files'], path: '0'*64}}
+                write(invalid)
+                with self.assertRaises(ValueError):
+                    seal.audit(root)
+            write(document)
+            lock = root / seal.LOCK
+            lock.write_bytes(b'changed')
+            self.assertEqual(seal.audit(root)[0]['unexpected_mismatch'], [seal.LOCK])
+            lock.unlink()
+            self.assertEqual(seal.audit(root)[0]['missing'], [seal.LOCK])
+            lock.symlink_to(ROOT / seal.LOCK)
+            with self.assertRaisesRegex(ValueError, 'escapes repository'):
+                seal.audit(root)
 
 
 class ParallelTests(unittest.TestCase):

@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from pathlib import Path
 import joblib
 import numpy as np
-from .audit import read
+from .audit import model_spec_digest, read
 from .contracts import MARKET_KEYS,digest
 from .clock_reaction_price_tie import FEATURE
 from .clock_measured_gate import predict as predict_candidate
@@ -29,7 +29,7 @@ def load(study,profile):
     if saved.get('extra_feature')!=FEATURE or saved.get('missing')!='native_nan':raise ValueError('Expected named numeric-tie geometric-price clock head')
     head=saved['model'];base=previous.previous.previous.previous.previous
     if head.n_features_in_!=17 or np.asarray(head.classes_).tolist()!=[False,True]:raise ValueError('Expected17-column binary clock head')
-    assert saved['spec_sha']==digest(read(folder/'spec.json'))
+    assert saved['spec_sha']==model_spec_digest(folder/'spec.json')
     assert set(saved['train_clusters'])==set(base.original[0]['train_clusters'])
     assert head.get_params()==base.original[0]['locator'].get_params()
     return ClockResearchBundle(previous,head,profile)

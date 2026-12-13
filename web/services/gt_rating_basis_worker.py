@@ -1,14 +1,18 @@
 """Observe the original per-dimension facts in an isolated replay of the sealed worker."""
-import builtins
 from contextlib import redirect_stdout
-from functools import wraps
 import io
 import json
 from pathlib import Path
+import runpy
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
-from scripts import gt_rating_173, gt_rating_lk, gt_rating_sf, gt_rating_ty, gt_rating_dn
+from core.rating_engine import pipeline
+from core.rating_engine.config import RatingEngineConfig, RELEASE_SHA, BASE_RELEASE
+from core.rating_engine.legacy_releases import RELEASES
+from core.rating_engine.manifest import verify_manifest
+from core.rating_engine.observation import observe_rating
+from core.rating_engine.paths import resolve_vendor_path
 from web.services.gt_rating_display import dn_evidence, ty_span_line
 
 
@@ -93,90 +97,17 @@ def platform_round_line(round_evidence):
     return f'{contact} 触价'
 
 
-def main():
-    runtimes = {module.RELEASE_SHA: module for module in (gt_rating_lk, gt_rating_sf, gt_rating_ty, gt_rating_dn)}
-    runtime = runtimes[sys.argv.pop()] if len(sys.argv) > 1 else gt_rating_dn
-    prior_import = builtins.__import__
-    records = []
-    observed = {}
-    current_facts = None
-    market_candidate = getattr(runtime, 'MARKET_CANDIDATE', False)
-
-    def collect(samples):
+def collect(observed, prediction, matches):
+    samples = [evidence(raw, prediction, facts) for raw, facts in matches]
+    if samples:
         # If two matching internal paths disagree on a fact, omit it.
-        if not samples:
-            return
         for key, i in (('lines', 0), ('marks', 1)):
             observed[key] = {name: value for name, value in samples[0][i].items()
                              if all(sample[i].get(name) == value for sample in samples)}
 
-    def intercept(name, *args, **kwargs):
-        module = prior_import(name, *args, **kwargs)
-        if name != 'market_runtime':
-            return module
-        builtins.__import__ = prior_import
-        if Path(module.__file__).resolve().parent != gt_rating_173.WORKER.parent:
-            raise ValueError('评级运行路径与封存版不一致')
-        original_natural, original_rate = module.OldMarket.natural, module.MarketRuntime.rate
-        joint = sys.modules['v5_joint_replay']
-        contours = sys.modules['原始行情推理'].PriceContours
 
-        @wraps(joint.case_features)
-        def features(*args, **kwargs):
-            row = features.__wrapped__(*args, **kwargs)
-            if current_facts is not None and (row.get('ty') or {}).get('span') is not None:
-                current_facts.setdefault(row['sha'], {})['ty'] = row['ty']['span']
-            return row
-
-        @wraps(contours.assess)
-        def assess(self, ctx, obs):
-            vote = assess.__wrapped__(self, ctx, obs)
-            if current_facts is not None and obs and obs.get('span') is not None:
-                from scripts.v3_benchmark.modular_v5.contracts import digest
-                current_facts.setdefault(digest(ctx.dataset), {})['lk'] = obs['span']
-            return vote
-
-        joint.case_features, contours.assess = features, assess
-
-        @wraps(original_natural)
-        def natural(self, *args, **kwargs):
-            nonlocal current_facts
-            previous = current_facts
-            current_facts = {}
-            try:
-                result = original_natural(self, *args, **kwargs)
-                records.append((self, result, current_facts.get(result['entry_sha'], {})))
-                return result
-            finally:
-                current_facts = previous
-
-        @wraps(original_rate)
-        def rate(self, ds):
-            pred, ballots = original_rate(self, ds)
-            collect([evidence(raw, pred, facts) for owner, raw, facts in records
-                     if owner is self.engine.engine
-                     and raw['entry_sha'] == pred['entry_sha'] and raw['grades'] == pred['grades']])
-            return pred, ballots
-
-        module.OldMarket.natural = natural
-        # The market candidate reuses the actual release method's scoring
-        # context. Wrapping that method would hide its native globals.
-        if not market_candidate:
-            module.MarketRuntime.rate = rate
-        return module
-
-    builtins.__import__ = intercept
-    stream = io.StringIO()
-    try:
-        with redirect_stdout(stream):
-            runtime.main()
-    finally:
-        builtins.__import__ = prior_import
-    receipt = json.loads(stream.getvalue())
+def display(receipt, observed):
     pred = receipt['prediction']
-    if market_candidate:
-        collect([evidence(raw, pred, facts) for _, raw, facts in records
-                 if raw['entry_sha'] == pred['entry_sha'] and raw['grades'] == pred['grades']])
     basis = receipt.get('basis', {})
     for dimension in basis.get('changed_dimensions', ()):
         observed.get('lines', {}).pop(dimension, None)
@@ -190,15 +121,16 @@ def main():
         observed.setdefault('lines', {})['dl'] = basis['dl_line']
     if basis.get('pt_mark'):
         mark = basis['pt_mark']
-        line = basis['pt_line']
+        line = basis.get('pt_line')
         if receipt.get('pt_window') and not basis.get('pt_prelaunch'):
             start, end = receipt['pt_window']
             mark = [start, end, *mark[2:]]
             rounds = '。'.join(platform_round_line(group) for group in receipt['pt_rounds'])
             if rounds:
-                line += f'{rounds}。'
+                line = (line or '') + f'{rounds}。'
         observed.setdefault('marks', {})['pt'] = mark
-        observed.setdefault('lines', {})['pt'] = line
+        if line is not None:
+            observed.setdefault('lines', {})['pt'] = line
     if basis.get('lk_line'):
         observed.setdefault('lines', {})['lk'] = basis['lk_line']
     observation = receipt.get('sf_observation') or {}
@@ -223,7 +155,29 @@ def main():
         mark, line = dn_evidence(receipt['prediction'], ty, receipt['dn_reason'])
         observed.setdefault('marks', {})['dn'] = mark
         observed.setdefault('lines', {})['dn'] = line
-    print(json.dumps({'receipt': receipt, **observed}, ensure_ascii=False, allow_nan=False))
+    return {'receipt': receipt, **observed}
+
+
+def main():
+    release = sys.argv[1] if len(sys.argv) > 1 else RELEASE_SHA
+    spec = RELEASES[BASE_RELEASE if release == RELEASE_SHA else release]
+    observed = {}
+
+    def collect_legacy(prediction, matches):
+        collect(observed, prediction, matches)
+
+    with observe_rating(market_candidate=spec.market_candidate, on_legacy_rating=collect_legacy) as observer:
+        if spec.market_candidate:
+            receipt = pipeline.evaluate_market(json.loads(sys.stdin.readline()))
+            receipt = {**receipt, 'release': release}
+            collect(observed, receipt['prediction'], observer.matching(receipt['prediction']))
+        else:
+            verify_manifest(RatingEngineConfig.vendored())
+            stream = io.StringIO()
+            with redirect_stdout(stream):
+                runpy.run_path(str(resolve_vendor_path(spec.entry)))['main'](release)
+            receipt = json.loads(stream.getvalue())
+    print(json.dumps(display(receipt, observed), ensure_ascii=False, allow_nan=False))
 
 
 if __name__ == '__main__':

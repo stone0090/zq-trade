@@ -7,7 +7,7 @@ candidate/launch detector remains a separately documented limitation.
 from dataclasses import dataclass
 from pathlib import Path
 import joblib
-from .audit import read
+from .audit import model_spec_digest, read
 from .contracts import digest
 from .research_runtime_v12 import load as previous_load
 from .clock_cohort_coverage import clock_layers
@@ -24,7 +24,7 @@ class TYResearchBundle:
 
 def load(study,profile):
     previous=previous_load(study,profile);folder=Path(study)/'V5/模块化研究/TY固定观测分级器2x2';saved=joblib.load(folder/f'{profile}_prior11_LR_aligned.joblib')
-    assert saved['spec_sha']==digest(read(folder/'spec.json'));assert saved['policy']=='prior11';assert set(saved['train_clusters'])==set(clock_layers(previous)[-1].original[0]['train_clusters']);TYHead(saved['model'],'prior11')
+    assert saved['spec_sha']==model_spec_digest(folder/'spec.json');assert saved['policy']=='prior11';assert set(saved['train_clusters'])==set(clock_layers(previous)[-1].original[0]['train_clusters']);TYHead(saved['model'],'prior11')
     return TYResearchBundle(previous,saved['model'],profile)
 
 def predict(snapshot,bundle):

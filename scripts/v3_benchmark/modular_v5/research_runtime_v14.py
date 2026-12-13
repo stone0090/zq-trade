@@ -7,7 +7,7 @@ TY letter model. Formation and candidate independence remain unproven.
 from dataclasses import dataclass,replace
 from pathlib import Path
 import joblib,numpy as np
-from .audit import read
+from .audit import model_spec_digest, read
 from .contracts import digest
 from .clock_cohort_coverage import clock_layers
 from .research_runtime_v13 import load as prior_load,predict as prior_predict
@@ -24,7 +24,7 @@ class TYGradeResearchBundle:
 
 def load(study,profile):
     previous=prior_load(study,profile);folder=Path(study)/'V5/模块化研究/TY十二候选前置排序2x2';spec=read(folder/'spec.json');saved=joblib.load(folder/f'{profile}-matched-grade.joblib')
-    assert saved['spec_sha'] in [digest(spec),*spec.get('prior_model_spec_digests',[])];assert saved['target']=='TY_letter' and saved['source_nested'] is True and saved['features']==list(NAMES);assert set(saved['train_clusters'])==set(clock_layers(previous.previous)[-1].original[0]['train_clusters']);model=saved['model']
+    assert saved['spec_sha'] in [model_spec_digest(folder/'spec.json', spec),*spec.get('prior_model_spec_digests',[])];assert saved['target']=='TY_letter' and saved['source_nested'] is True and saved['features']==list(NAMES);assert set(saved['train_clusters'])==set(clock_layers(previous.previous)[-1].original[0]['train_clusters']);model=saved['model']
     if model.n_features_in_!=11 or np.asarray(model.classes_).dtype.kind not in 'USO' or not np.array_equal(model.classes_,previous.TY_model.classes_):raise ValueError('Expected prior-only TY letter model, not coordinate or maturity classifier')
     return TYGradeResearchBundle(previous,model,profile)
 

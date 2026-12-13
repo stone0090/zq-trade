@@ -1,0 +1,16 @@
+{
+  "status": "specified_before_run",
+  "hypothesis": "确认时点可能是启动后第2/3根，LK原统计只排除确认柱而纳入先行启动，污染父窗尾部轮廓；仅把统计末端裁到现有机器检测首次启动之前",
+  "factor": "LK measurement end: min(parent_end,confirmation-1) -> min(parent_end,machine_first_launch-1)",
+  "fixed": [
+    "原LK摆动提取和六项facts顺序",
+    "A/B逻辑回归C=.35 max_iter1000 StandardScaler、置信门槛.65",
+    "原81条对齐开发参考和profile来源分折",
+    "原V5入口方向、父窗选择、PT/SF/TY/DN与末根分组模型",
+    "原601项/182例计分"
+  ],
+  "launch": "v3_entry_events.measure_entry，无GT坐标参与推理；此启发式在29条已曝光明确DN起点上29/29，另1条歧义单列，非全库定位正确证明",
+  "controls": "复用V5基线45/310/126和原LK候选46/309/124的完整回执，不重放旧实验",
+  "reporting": "自动整例/平铺/机会分组，开发与已曝光验证，新增正确和退步；给定参考父窗的LK只作诊断",
+  "acceptance": "先与基线及旧LK候选配对比较；局部改善不能替代自动整例和验证不退步要求；不改生产或GT"
+}

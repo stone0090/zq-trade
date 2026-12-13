@@ -19,7 +19,7 @@ class SinaReceiptTests(unittest.TestCase):
   self.tmp=tempfile.TemporaryDirectory();self.root=Path(self.tmp.name)
   response=requests.Response();response.status_code=200;response._content=(FIXTURE/'response.body').read_bytes();response.headers.update(ORIGIN['headers']);response.encoding='gbk'
   self.assertEqual(hashlib.sha256(response.content).hexdigest(),ORIGIN['response_sha256'])
-  self.request=patch('requests.get',return_value=response);self.mock=self.request.start();self.clock=patch.object(receipts,'datetime',Clock);self.clock.start()
+  self.request=patch('requests.get',return_value=response);self.mock=self.request.start();self.clock=patch('core.data.source_receipts.datetime',Clock);self.clock.start()
  def tearDown(self):self.request.stop();self.clock.stop();self.tmp.cleanup()
  def prepare(self):
   frame,meta=fetch_research_bars('000009','cn',datetime.fromisoformat(ORIGIN['evaluation_cutoff']),receipt_dir=self.root/'sources')
