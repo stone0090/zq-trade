@@ -87,3 +87,12 @@ Step 5B 重封候选为 `ac2ef26f108eb9c713be74f058804d7782c63e769ea14b366f9401e
 - 4 批测试集全部绑定 `ac2ef26f108e`，分别为 `blind-dl-entry-v1`（9）、`blind-sf-stages-v1`（18）、`sf-ready-20261128`（6）、`hourly-review-20261209`（60）。每批首例 `/annotations/test-set/<batch>/<id>` 实测均返回 HTTP 200。
 - 已修复 `scripts/verify_rating_parity.py` 的 `BASIS_GOLDEN` 解析，优先使用 active，回退至 archive 最新目录，归档路径阻塞已解除。
 - 本次仅完成 4.2 线上只读回读，未在生产 8000 演练回滚。1.2 / 3.2 / 3.4 的离线持久化备份、异地全量隔离回放及 18080 原子切库/回退与浏览器实测，仍待后续隔离窗口补齐后方可归档。
+
+## 1.2 / 3.2 / 3.4 隔离收口与 18080 浏览器实测（2026-12-13）
+
+- **Task 1.2（持久离线备份）**：备份落盘至 `data/backups/p0-phase3-vendor-reseal/`（已 gitignore）。`zqtrade_consistency_backup.db`（SHA-256：`a925608f6f77b03fd406c4f93811614126185b2def37b4eea40575c298485a38`）的 `PRAGMA integrity_check` 返回 `ok`。`backup_manifest.json`（SHA-256：`22e1d64e707a871782c592c35b032826b1629e3a542be9b724a52af2e25716f3`）记录两版视图 SQL、清单、黄金基线、601995 裁决证据，以及 336/336 原生回执 SHA 与两版各 243/243 有效绑定的读回核验。
+- **Task 3.2（异地全量 336 Layer 1）**：在干净的 `git archive` 副本 `/tmp/zq_p0_phase3_drill/repo_32` 运行 `--all --forbid-external-paths`，退出码为 0。原生回执 336/336、入库投影 243/243、详情取证 8/8 逐字段零差异，禁止外部路径访问与 Worker 错误均为 0 次。报告落盘至 `data/backups/p0-phase3-vendor-reseal/parity_336_offsite.json`（SHA-256：`e374c73159a097c4e90bf8e641a690a4ba0fd62793ea6eaa9c47ff735c87295e`）。
+- **Task 3.4（隔离切库、失败回滚与 18080 真实浏览器回读）**
+  - 隔离库回退至 `e8376b032a7d` 后，视图 SQL 与 243/243 条绑定均与旧版一致。强制事务失败后，原视图与 243 行完整恢复。正向切换至 `ac2ef26f108e` 后，243/243 条绑定一致。
+  - 在隔离 18080 服务的切换态（`ac2ef26f108e`）与数据库回退态（`e8376b032a7d`），均用真实浏览器逐页打开 `/annotations`、`/annotations/evaluation` 与 601995 详情页（`c57a240d-6b6d-4dd1-b005-05580dc4363a`）。页面均返回 HTTP 200，控制台无报错。243 条样本、601995 的 DL=C（K165–K234）、人工复核「结果准确」及原 AI 备注均完整可见。评测对比页顶部 Release 标签读取 `active_release.json`。数据库视图回退后，库视图和样本绑定恢复旧版，并保留原有指针兼容性。
+- **Task 4.2 说明**：前述 8000 在线只读回读确认发布为 `ac2ef26f108eb9c713be74f058804d7782c63e769ea14b366f9401e4fcfbbbdf`，`/api/health`、`/annotations`、601995 详情与 4 批测试集入口均返回 HTTP 200。结合 18080 隔离切库及回退后的浏览器实测，发布验收闭环在生产 8000 服务无扰动的情况下完成。

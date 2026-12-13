@@ -46,7 +46,7 @@
   </label>
   {% endif %}
   <div id="tag-chips" class="flex flex-wrap items-center gap-2">
-    <span class="tag tag-S cursor-pointer" onclick="filterByTag('')">全部</span>
+    <span class="tag tag-S cursor-pointer" onclick="filterByTag('')">全部{% if (sample_usage == 'test' and total is defined) or gt_all_count is defined %}<span class="text-xs opacity-60"> ({{ (total if sample_usage == 'test' and total is defined else gt_all_count)|int }})</span>{% endif %}</span>
   </div>
 </div>
 
@@ -274,11 +274,17 @@ function restoreFilterInputs(filters) {
 }
 
 // ─── 标签 ───
+let allScopeCount = {% if total is defined and sample_usage == 'test' %}{{ total|int }}{% elif gt_all_count is defined %}{{ gt_all_count|int }}{% else %}null{% endif %};
+
 async function loadTags() {
-  try {
-    allTags = await api('/api/tags?include_reviews=true&include_test=true');
-    renderTagChips();
-  } catch(e) {}
+  const requests = [api('/api/tags?include_reviews=true&include_test=true')];
+  if (!isTestList) requests.push(api('/api/stocks?include_test=true&page=1&page_size=1'));
+  const [tags, summary] = await Promise.allSettled(requests);
+  if (tags.status === 'fulfilled') allTags = tags.value;
+  if (summary?.status === 'fulfilled' && summary.value.total !== undefined) {
+    allScopeCount = Number(summary.value.total);
+  }
+  renderTagChips();
 }
 
 const reviewOutcomeTags = ['近日有机会', '近1周有机会', '近2周有机会', '近两周没机会'];
@@ -297,7 +303,7 @@ function renderTagChips() {
   if (excludeCurrentTag && !shown.has(currentTag) && !additionalTags.some(tag => tag.name === currentTag)) {
     additionalTags.push({name:currentTag, stock_count:0});
   }
-  renderLibraryTagFilter(document.getElementById('tag-chips'), [...splitTags, testTag, ...additionalTags, ...qualityTags], currentTag, filterByTag);
+  renderLibraryTagFilter(document.getElementById('tag-chips'), [...splitTags, testTag, ...additionalTags, ...qualityTags], currentTag, filterByTag, allScopeCount);
 }
 
 function filterByTag(name) {

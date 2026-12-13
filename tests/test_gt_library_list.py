@@ -383,6 +383,30 @@ class GTLibraryListTests(unittest.TestCase):
             return {table: conn.execute(f'SELECT * FROM {table} ORDER BY 1').fetchall()
                     for table in ('stocks', 'labels', 'tags', 'stock_tags')}
 
+    def test_annotations_renders_all_scope_count_including_test_set(self):
+        with patch('web.app.gt_holdout.store.membership', return_value=['test-1', 'test-2']):
+            response = self.client.get('/annotations')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('全部<span class="text-xs opacity-60"> (8)</span>', response.text)
+        self.assertIn('let allScopeCount = 8;', response.text)
+        self.assertIn(
+            "renderLibraryTagFilter(document.getElementById('tag-chips'), "
+            "[...splitTags, testTag, ...additionalTags, ...qualityTags], "
+            "currentTag, filterByTag, allScopeCount);",
+            response.text,
+        )
+
+    def test_shared_tag_filter_accepts_optional_count(self):
+        response = self.client.get('/universe')
+        self.assertEqual(response.status_code, 200)
+        self.assertIn('function renderLibraryTagFilter(container, tags, selected, onSelect, allCount)', response.text)
+        self.assertIn('if (allCount !== undefined && allCount !== null) allTag.stock_count = allCount;', response.text)
+        self.assertIn(
+            "renderLibraryTagFilter(document.getElementById('tag-chips'),tagOptions,filters.tag,"
+            "name=>{filters.tag=name;renderTagChips();applyFilters();});",
+            response.text,
+        )
+
     def test_new_rating_keeps_main_chain_grades_when_independent_observations_differ(self):
         from web.services.gt_rating import RELEASE_SHA, record
         from web.services.gt_rating_display import market_digest

@@ -12,6 +12,8 @@
 
 Stage 3 的 Batch 1 PT 复核已收口。8 例中 3 例经 8000 API 核销为「结果准确」，保留原存疑历史。存疑 **39 → 36**，结果准确 **121 → 124**。见 [36 条存疑简报](../docs/GT_36_DOUBTFUL_BRIEF.md)与 [Batch 1 PT 诊断](changes/unify-gt-structure-rating/batch1_pt_diagnosis.md)。
 
+Batch 2 已完成 5 例 PT A/B 分歧取证，在 `ac2ef26f108e` 核验 36/36 名单及六维整例一致、216/216 单维一致，可直接核销 0 例。300140 和 TGLS 分别进入 [未完成穿越恢复提案](changes/fix-pt-300140-unbounded-recovery/proposal.md)与[长包络同结构提案](changes/fix-pt-tgls-envelope-structure/proposal.md)。
+
 | 编号 | 问题 | 证据与范围 | 状态 |
 | --- | --- | --- | --- |
 | GT-01 | 人工复核入口的记录与展示 | 新人工复核绑定所用入口。按用户要求撤下详情页入口面板。AI 的历史理由核对见 GT-07。 | [复核入口绑定已发布](changes/archive/2026-12-08-gt-review-entry-provenance/verification.md)，[界面展示已撤下](changes/archive/2026-12-08-remove-gt-review-entry-display/tasks.md) |
@@ -25,6 +27,7 @@ Stage 3 的 Batch 1 PT 复核已收口。8 例中 3 例经 8000 API 核销为「
 | GT-09 | 历史存疑状态与当前证据可能不同步 | 通威、603290、601298、EFOR K300 重核后已标为准确。新增通过档价带绑定校验。 | 8000 已回读，人工表单原值保留，存疑 59 降到 55 |
 | GT-10 | 前端 PT=C/LK 解耦、规则同步与首批 14 条核销 | docs/TRADING_RULES.md 与新版 Skill 同步；gt_annotation_review_scripts.html 修复 PT=C 误填 LK；首批 14 条（9 条 PT=C + 4 条已追平 + 600864）经 8000 核销。 | 已发布 8000，存疑 53 降至 39（见 [39 条简报](../docs/GT_39_DOUBTFUL_BRIEF.md)） |
 | GT-11 | Batch 1 PT 价带与恢复复核收口 | 002429、FLEX、002459 经 8000 API 核销，存疑 39 → 36，准确 121 → 124。 | 300140 与 TGLS 待分别开分支并通过独立 OpenSpec 变更修复。603898、POWI 待人工裁决，GHM 待补证。 |
+| GT-12 | Batch 2 PT A/B 5 例取证与 36 条零漂移核验 | [Batch 2 PT 诊断](changes/unify-gt-structure-rating/batch2_pt_diagnosis.md)记录冻结入口、原生 PT 回执及三方六维。 | 可直接核销 0。600831、NMAX、002877、BWA 待查引擎，002044 及 NMAX SF 待人工裁决。 |
 
 [GT-02 至 GT-08 验收记录与逐例结果](changes/archive/2026-12-09-align-gt-rating-evidence/verification.md)
 

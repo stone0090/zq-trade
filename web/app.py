@@ -314,7 +314,15 @@ def page_settings(request: Request):
 
 @app.get('/annotations', response_class=HTMLResponse)
 def annotations_page(request: Request):
-    return templates.TemplateResponse(request=request,name='stock_list.html',context={'active_page':'stocks','gt_test_count':len(gt_holdout.store.membership())})
+    with get_db() as conn:
+        library_count = conn.execute('SELECT COUNT(*) FROM stocks WHERE is_gt_sample = 1').fetchone()[0]
+    gt_test_count = len(gt_holdout.store.membership())
+    gt_all_count = library_count + gt_test_count
+    return templates.TemplateResponse(request=request, name='stock_list.html', context={
+        'active_page': 'stocks',
+        'gt_test_count': gt_test_count,
+        'gt_all_count': gt_all_count,
+    })
 
 
 @app.get('/scan', response_class=HTMLResponse)
