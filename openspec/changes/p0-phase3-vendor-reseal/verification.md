@@ -78,3 +78,12 @@ Step 5B 重封候选为 `ac2ef26f108eb9c713be74f058804d7782c63e769ea14b366f9401e
 - `scripts/check_architecture.py --check-bundle --json` 退出 0，五项检查通过。项目离线测试 24 套退出 0，OpenSpec 严格检查五项退出 0。
 - 演练 A 在 `/tmp` 异地工作区进行，阻断 Work、gt173 和原仓库路径。严格验签、架构门禁、600820 DN 和详情 Worker 均退出 0。两支 Worker 回执与同一黄金回执逐字段一致，禁止路径访问 0 次。A/B 的异地工作区和隔离数据库均已清理。
 - 对最终候选重跑 `venv/bin/python scripts/verify_rating_parity.py --all --forbid-external-paths --json --output /tmp/zq_phase3_parity_336_final.json`，退出 0。原生回执 336/336、入库及视图投影 243/243、详情取证 8/8 逐字段一致，差异、禁止路径访问和 Worker 错误均为 0。报告 SHA-256 为 `b4169b4c39bb2a211f1bd716f1047a1e085917239aa9b75c203017c5b928ce1c`。
+
+## 8000 在线只读回读补充（2026-12-13）
+
+- `/api/health` 返回 HTTP 200（`status=ok`，`database=ok`）。
+- `/api/gt/evaluation` 返回 HTTP 200，线上绑定 `release_full=ac2ef26f108eb9c713be74f058804d7782c63e769ea14b366f9401e4fcfbbbdf`。243 条样本中 `review_accurate=121`、`review_doubtful=39`。
+- `/annotations` 与 `/annotations/evaluation` 返回 HTTP 200。601995 详情 `/stocks/c57a240d-6b6d-4dd1-b005-05580dc4363a` 与 `/api/stocks/c57a240d-6b6d-4dd1-b005-05580dc4363a/annotation-review` 均返回 HTTP 200，复核状态为 `status=accurate`。
+- 4 批测试集全部绑定 `ac2ef26f108e`，分别为 `blind-dl-entry-v1`（9）、`blind-sf-stages-v1`（18）、`sf-ready-20261128`（6）、`hourly-review-20261209`（60）。每批首例 `/annotations/test-set/<batch>/<id>` 实测均返回 HTTP 200。
+- 已修复 `scripts/verify_rating_parity.py` 的 `BASIS_GOLDEN` 解析，优先使用 active，回退至 archive 最新目录，归档路径阻塞已解除。
+- 本次仅完成 4.2 线上只读回读，未在生产 8000 演练回滚。1.2 / 3.2 / 3.4 的离线持久化备份、异地全量隔离回放及 18080 原子切库/回退与浏览器实测，仍待后续隔离窗口补齐后方可归档。

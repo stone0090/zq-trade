@@ -16,6 +16,42 @@ import verify_rating_parity as parity
 from web.services.gt_rating import RELEASE_SHA, active_view_release, current_view_sql, install, record, saved, switch_view
 
 
+class BasisGoldenTest(unittest.TestCase):
+    def setUp(self):
+        directory = TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        self.active = self.root / 'openspec/changes/p0-phase3-vendor-reseal/golden_basis.json'
+        self.archive = self.root / 'openspec/changes/archive'
+
+    def create_golden(self, path):
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text('{}', encoding='utf-8')
+        return path
+
+    def test_resolve_basis_golden_prefers_active(self):
+        self.create_golden(self.archive / '2026-12-13-p0-phase3-vendor-reseal/golden_basis.json')
+        self.create_golden(self.active)
+        self.assertEqual(parity.resolve_basis_golden(root=self.root), self.active)
+
+    def test_resolve_basis_golden_uses_latest_archive(self):
+        latest = self.create_golden(self.archive / '2026-12-13-p0-phase3-vendor-reseal/golden_basis.json')
+        self.create_golden(self.archive / '2026-12-01-p0-phase3-vendor-reseal/golden_basis.json')
+        self.assertEqual(parity.resolve_basis_golden(root=self.root), latest)
+
+    def test_resolve_basis_golden_missing_reports_active_path(self):
+        path = parity.resolve_basis_golden(root=self.root)
+        self.assertEqual(path, self.active)
+        with self.assertRaises(FileNotFoundError) as error:
+            parity.read_json(path, parity.BASIS_GOLDEN_SHA)
+        self.assertEqual(Path(error.exception.filename), self.active)
+
+    def test_current_basis_golden_matches_pinned_sha(self):
+        self.assertTrue(parity.BASIS_GOLDEN.is_file(), str(parity.BASIS_GOLDEN))
+        _, actual_sha = parity.read_json(parity.BASIS_GOLDEN, parity.BASIS_GOLDEN_SHA)
+        self.assertEqual(actual_sha, parity.BASIS_GOLDEN_SHA)
+
+
 class ParityTest(unittest.TestCase):
     def setUp(self):
         bars = [{'time': f'K{index+1}'} for index in range(238)]

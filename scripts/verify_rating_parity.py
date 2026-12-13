@@ -29,9 +29,22 @@ GOLDEN_SUMMARIES = {
 ADJUDICATED_ID = 'c57a240d-6b6d-4dd1-b005-05580dc4363a'
 ADJUDICATION_SOURCE = STAGE.parents[5] / '20261207_DL复核17条-102106/复核凭据.json'
 ADJUDICATION_SHA = '4928a9d1df709dded3616924f1d32961f6dc2998b51d61caa28517f9efd52f65'
-BASIS_GOLDEN = ROOT / 'openspec/changes/p0-phase3-vendor-reseal/golden_basis.json'
 BASIS_GOLDEN_SHA = '44e2c48afb61d976f8d96cc33688478856125b3d4013ee80549346bd36100d4f'
 BOUNDARIES = {'ZTS': False, '688343': False, 'MSTR': False, '600820': True}
+
+
+def resolve_basis_golden(root=ROOT):
+    changes = root / 'openspec/changes'
+    active = changes / 'p0-phase3-vendor-reseal/golden_basis.json'
+    if active.is_file():
+        return active
+    archived = sorted(path for path in (changes / 'archive').glob(
+        '*-p0-phase3-vendor-reseal/golden_basis.json') if path.is_file())
+    # Keep imports usable when the corpus is missing. read_json reports the missing path.
+    return archived[-1] if archived else active
+
+
+BASIS_GOLDEN = resolve_basis_golden()
 
 
 def connect(database):
