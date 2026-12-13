@@ -19,8 +19,61 @@ def coarse_upper_bound(bars, level, start, end, side, turns, settled):
             'upper_rounds': int(bool(spans)) + len(separators), 'required': 2 if reset else 3}
 
 
+def envelope_review(bars, level, left, start, end, side, turns, settled):
+    """Report independent tests separately from the optimistic upper bound."""
+    from core.gt_platform_evidence import group_retests
+    from core.types import AnalyzerConfig
+
+    row = coarse_upper_bound(bars, level, left, end, side, turns, settled)
+    if row is None:
+        return None
+    touches = row['touches']
+    early = [a for a, b in touches if b < start]
+    local = [a for a, b in touches if a >= start]
+    # active_phase has already excluded visits before the last break or gap.
+    overlap = max(min(bar['Close'] for bar in part) for part in
+                  (bars[left:start], bars[start:end + 1])) <= min(
+                      max(bar['Close'] for bar in part) for part in
+                      (bars[left:start], bars[start:end + 1]))
+    ownership = ('no_prefix_return' if not early else 'no_local_return' if not local
+                 else 'separate_ranges' if not overlap else None)
+    groups, events = group_retests(bars, touches, end, side, band=level)
+    conflict = groups is None
+    starts = []
+    departures = []
+    if groups:
+        starts.append(groups[0][0][0])
+        for previous, current, event in zip(groups, groups[1:], events):
+            first = current[0][0]
+            away = next((i for i in range(previous[-1][1] + 1, event['turn'] + 1)
+                         if (bars[i]['High'] < level[0] if side == 'long'
+                             else bars[i]['Low'] > level[1])), None)
+            if away is not None:
+                starts.append(first)
+                departures.append(dict(event, away=away, returned=first))
+    gaps = [b - a for a, b in zip(starts, starts[1:])]
+    span = sum(gaps)
+    required = row['required']
+    possible = touches[-1][1] - touches[0][0] if touches else 0
+    # Do not let an ambiguous count prove failure. Even the widest possible
+    # span can independently disprove a distributed set.
+    width = possible if conflict else span
+    concentrated = (width < (required - 1) * AnalyzerConfig().pt_min_touch_interval
+                    or (touches and touches[0][0] - left > width))
+    count = ('upper_bound' if row['upper_rounds'] < required else
+             'insufficient' if conflict else 'merged' if len(starts) < required else None)
+    distribution = 'concentrated' if concentrated else 'insufficient' if conflict else None
+    failure = ownership or ('upper_bound' if count == 'upper_bound' else
+                            'concentrated' if concentrated else count)
+    return dict(row, prefix=early, local=local, ownership=ownership, count=count,
+                distribution=distribution, conflict=conflict, rounds=None if conflict else starts,
+                departures=departures, gaps=None if conflict else gaps,
+                span=None if conflict else span, coverage=None if conflict else span / (end - left + 1),
+                failure=failure)
+
+
 def short_window_proof(bars, mark, launch, at, side, market, spans, settled):
-    """Require every compatible band to fail even the permissive coarse count."""
+    """Reject only when every compatible band has a definite failure."""
     from pandas import DataFrame
 
     from core.analyzer.structure_cycles import SCALES, confirmed_swings
@@ -45,18 +98,40 @@ def short_window_proof(bars, mark, launch, at, side, market, spans, settled):
     turns = [point for point in turning_points if point[1] == turn_side]
     by_parent = []
     for left in parents:
-        original = coarse_upper_bound(bars, (low, high), left, end, side, turns, settled)
-        if original is None or original['upper_rounds'] >= original['required']:
+        def review(level):
+            return envelope_review(bars, level, left, start, end, side, turns, settled)
+
+        original = review((low, high))
+        if original is None or original['failure'] in (None, 'insufficient'):
+            return None
+        # Leave the established traversal/recovery route untouched.
+        if original['reset'] and original['upper_rounds'] >= original['required']:
             return None
         comparisons = []
-        for level, source in band_candidates(bars, left, end, side, market):
+        candidates = list(band_candidates(bars, left, end, side, market))
+        regular = {src['center']: band for band, src in candidates if src['source'] == 'platform'}
+        for level, source in candidates:
             if source['source'] != 'boundary_search' or level == (low, high):
                 continue
             if max(low, level[0]) > min(high, level[1]):
                 continue
-            comparison = coarse_upper_bound(bars, level, left, end, side, turns, settled)
-            if comparison is None or comparison['upper_rounds'] >= comparison['required']:
+            comparison = review(level)
+            if comparison is None:
                 return None
+            if comparison['upper_rounds'] >= comparison['required']:
+                if comparison['reset'] or original['reset']:
+                    return None
+                # As in waiting_platform_replacement, extra padding alone
+                # cannot establish the earlier history of the cluster.
+                paired = regular.get(source['center'])
+                standard = review(paired) if paired else None
+                if standard is None:
+                    return None
+                comparison['standard'] = standard
+                if not standard['prefix']:
+                    comparison['failure'] = 'padding_only_prefix'
+                if comparison['failure'] in (None, 'insufficient'):
+                    return None
             original_reset = original['reset']
             comparison_reset = comparison['reset']
             if original_reset and (not comparison_reset
@@ -115,8 +190,8 @@ def qualify(market, result, worker, retained_platform, settled):
         return result
     first = proof['parents'][0]
     original = first['original']
-    line = (f'原价带按共同整理段复核，即使允许在再次触价当根确认退离，仍最多 {original["upper_rounds"]} 轮；'
-            f'同段重叠备选价带均未满足各自需要的试价轮数。')
+    line = (f'共同整理段原带新增区间有 {len(original["prefix"])} 次有效反应，'
+            f'宽松上限 {original["upper_rounds"]} 轮。原带与重叠备选均未通过长包络资格复核。')
     return {**result, 'prediction': revised,
             'sf_observation': {**exact, 'sf': '不适用'},
             'ty_observation': {**exact, 'ty': '不适用', 'span': None, 'launch': None},
