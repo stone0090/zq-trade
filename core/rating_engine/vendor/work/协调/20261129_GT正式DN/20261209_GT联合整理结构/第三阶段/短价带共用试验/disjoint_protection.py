@@ -42,7 +42,7 @@ def disjoint_band_witness(bars, mark, at, side, market, proof, settled):
                 if len(groups) >= required:
                     # Later ambiguous extra contacts do not revoke the required
                     # rounds already confirmed in this same active phase.
-                    return {'band': list(level), 'parent': [first, at - 1],
+                    return {'band': list(level), 'center': source['center'], 'reset': reset, 'parent': [first, at - 1],
                             'rounds': groups, 'turns': turns, 'departure': at,
                             'parent_at_awarded_launch': parent['span']}
     return None
@@ -54,8 +54,12 @@ def install(short_platform):
 
     def guarded(bars, mark, launch, at, side, market, spans, settled):
         proof = original(bars, mark, launch, at, side, market, spans, settled)
-        if proof is None or disjoint_band_witness(bars, mark, at, side, market, proof, settled):
+        if proof is None:
             return None
-        return proof
+        witness = disjoint_band_witness(bars, mark, at, side, market, proof, settled)
+        if proof.get('interrupted'):
+            proof['disjoint'] = dict(witness, status='passed', span=witness['parent']) if witness else None
+            return proof
+        return None if witness else proof
 
     bindings['short_window_proof'] = guarded
