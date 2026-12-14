@@ -3,6 +3,7 @@ import importlib.util
 import json
 import unittest
 from copy import deepcopy
+from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import patch
 
@@ -32,7 +33,7 @@ class BlindPilotTests(unittest.TestCase):
         self.packet["bars"] = [
             dict(time="2024-02-29 10:00:00", Open=10, High=12, Low=9, Close=11, Volume=0),
             dict(time=self.lock["end_time"], Open=11, High=13, Low=10, Close=11.5, Volume=5)]
-        grades = dict(dl="S", pt="A", lk="B", sf="1st", ty="S", dn="C")
+        grades = dict(dl="C", pt="A", lk="B", sf="不适用", ty="不适用", dn="不适用")
         self.answer = dict(grades=grades, evidence={
             dim: dict(reason="K1收盘高于开盘", facts=[dict(bar=1, field="Close", value=11)])
             for dim in grades})
@@ -220,11 +221,49 @@ class BlindPilotTests(unittest.TestCase):
                 item["facts"] = [dict(fact, **{k: value})]
                 self.bad()
 
+    def synthetic_prefix(self, count):
+        start = datetime(2024, 1, 1, 10)
+        bars = [dict(self.packet["bars"][0], time=str(start + timedelta(hours=i)))
+                for i in range(count)]
+        return dict(raw=encode(dict(self.packet, bars=bars)), count=count, end_time=bars[-1]["time"])
+
+    def test_dl_prefix_boundary(self):
+        missing = "证据不足"
+        for count in (89, 90):
+            prefix = self.synthetic_prefix(count)
+            for grades in (self.answer["grades"],
+                           dict(dl=missing, pt="A", lk="B", sf=missing, ty=missing, dn=missing),
+                           dict(dl="S", pt="A", lk="B", sf="1st", ty="A", dn="B"),
+                           dict(dl="S", pt="B", lk="A", sf="2nd", ty="B", dn="A"),
+                           dict(self.answer["grades"], dl="S", pt="C")):
+                with self.subTest(count=count, grades=grades):
+                    answer = encode(dict(self.answer, grades=grades))
+                    if count == 89 and grades["dl"] == "S":
+                        with self.assertRaisesRegex(ValueError, "^DLCOUNT$"):
+                            self.call(answer=answer, **prefix)
+                    else:
+                        self.assertEqual(self.call(answer=answer, **prefix)["grades"], grades)
+
+    def test_dl_rejects_a_and_b(self):
+        for count in (89, 90):
+            prefix = self.synthetic_prefix(count)
+            for control in (dict(dl="S", pt="A", lk="B", sf="1st", ty="A", dn="B"),
+                            dict(self.answer["grades"], pt="C")):
+                pilot._grades(control)
+                for dl in ("A", "B"):
+                    with self.subTest(count=count, dl=dl, pt=control["pt"]):
+                        grades = dict(control, dl=dl)
+                        with self.assertRaisesRegex(ValueError, "^BASE$"):
+                            pilot._grades(grades)
+                        with self.assertRaisesRegex(ValueError, "^BASE$"):
+                            self.call(answer=encode(dict(self.answer, grades=grades)), **prefix)
+
     def test_grade_paths(self):
+        prefix = self.synthetic_prefix(90)
         missing, na, absent = "证据不足", "不适用", "未形成"
         valid = [
             ("C", na, na, na, na, na), ("C", "A", "B", na, na, na),
-            ("A", "C", missing, na, na, na), ("A", "S", "C", na, na, na),
+            ("S", "C", missing, na, na, na), ("S", "S", "C", na, na, na),
             (missing, "A", "B", missing, missing, missing),
             ("S", "S", "B", missing, missing, missing),
             ("S", "A", "A", "3rd", na, na),
@@ -236,23 +275,29 @@ class BlindPilotTests(unittest.TestCase):
         invalid = [
             (na, na, na, na, na, na), (absent, "A", "A", "1st", "S", "A"),
             ("C", na, "A", na, na, na), ("C", absent, absent, na, na, na),
-            ("A", na, na, na, na, na), ("S", "C", na, na, na, na),
-            ("A", "C", missing, missing, missing, missing),
-            ("B", "B", "C", "1st", "S", "S"), ("A", missing, "B", na, na, na),
-            ("A", "A", "A", missing, missing, na), ("A", "A", "A", na, na, na),
-            ("A", "A", "A", "3rd", "B", "S"), ("A", "A", "A", "1st", na, na),
-            ("A", "A", "A", "2nd", "C", "C"), ("A", "A", "A", "1st", absent, missing),
-            ("A", "A", "A", "1st", missing, absent), ("A", "A", "A", "1st", "A", na)]
+            ("S", na, na, na, na, na), ("S", "C", na, na, na, na),
+            ("S", "C", missing, missing, missing, missing),
+            ("S", "B", "C", "1st", "S", "S"), ("S", missing, "B", na, na, na),
+            ("S", "A", "A", missing, missing, na), ("S", "A", "A", na, na, na),
+            ("S", "A", "A", "3rd", "B", "S"), ("S", "A", "A", "1st", na, na),
+            ("S", "A", "A", "2nd", "C", "C"), ("S", "A", "A", "1st", absent, missing),
+            ("S", "A", "A", "1st", missing, absent), ("S", "A", "A", "1st", "A", na)]
         for ok, cases in ((True, valid), (False, invalid)):
             for case in cases:
                 with self.subTest(case=case):
                     self.answer["grades"] = dict(zip(("dl", "pt", "lk", "sf", "ty", "dn"), case))
-                    self.call() if ok else self.bad()
+                    if ok:
+                        pilot._grades(self.answer["grades"])
+                        self.call(**prefix)
+                    else:
+                        with self.assertRaises(ValueError):
+                            pilot._grades(self.answer["grades"])
+                        self.bad(**prefix)
         for dim in self.answer["grades"]:
             with self.subTest(dim=dim):
                 self.answer["grades"] = dict(dl="S", pt="A", lk="B", sf="1st", ty="S", dn="C")
                 self.answer["grades"][dim] = "待定"
-                self.bad()
+                self.bad(**prefix)
 
 
 if __name__ == "__main__":

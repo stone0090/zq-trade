@@ -14,8 +14,8 @@ from pathlib import Path
 __all__ = ["render", "validate"]
 
 _DOCS = Path(__file__).resolve().parents[1] / "openspec/changes/prepare-gt-blind-pilot"
-_PROMPT_SHA = "92126b240bb3bb0521e692ec746ebc47a6c36bbcbde5300b885358bde6a40f86"
-_MANIFEST_SHA = "0f6fcad98f7f9bfc7448d0c931ae4f499e9842eba7e5e470008bb807152940b3"
+_PROMPT_SHA = "a1f3509b6a289fb799caaa17fcca704e1bb49e75f704f6623c0e628c1a17e984"
+_MANIFEST_SHA = "f1f51579e1b54fefed3f77e9211caf6a82d2d8308facc81056d8df7ef84aaa64"
 _ZONES = {"A": "Asia/Shanghai", "CN": "Asia/Shanghai",
           "HK": "Asia/Hong_Kong", "US": "America/New_York"}
 _FIELDS = ("Open", "High", "Low", "Close", "Volume")
@@ -139,7 +139,7 @@ def _grades(g):
     _keys(g, _DIMS, "GRADES")
     _require(all(type(v) is str for v in g.values()), "GRADE")
     dl, pt, lk, sf, ty, dn = (g[k] for k in _DIMS)
-    _require(dl in _BASE and ((pt in _BASE and lk in _BASE)
+    _require(dl in {"S", "C", _MISSING} and ((pt in _BASE and lk in _BASE)
              or (dl == "C" and pt == lk == _NA)), "BASE")
     base = (dl, pt, lk)
     if "C" in base:
@@ -179,6 +179,7 @@ def validate(packet_json: bytes, answer_json: bytes, *, packet_sha: str,
     _keys(answer, ("grades", "evidence"), "ANSWER")
     grades, evidence = answer["grades"], answer["evidence"]
     _grades(grades)
+    _require(grades["dl"] != "S" or len(bars) >= 90, "DLCOUNT")
     _keys(evidence, _DIMS, "EVIDENCE")
     cited, lines = set(), []
     for dim in _DIMS:
