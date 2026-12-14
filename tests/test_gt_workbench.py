@@ -207,6 +207,55 @@ class WorkbenchTests(unittest.TestCase):
                     "'$.prediction.grades.ty','$.grades.ty_grade') WHERE release=?", ACTIVE)
         self.assertEqual(self.build()['left']['status'], 'missing')
 
+    def test_formal_coordinates_read_only(self):
+        coords = wb.chart_coordinates
+        root = self.path.parent
+        snap = self.build()['snapshot']
+        self.change("UPDATE gt_current_ratings SET result_json=json_remove(result_json,"
+                    "'$.marks') WHERE release=?", ACTIVE)
+        with closing(sqlite3.connect(self.path)) as conn:
+            result = json.loads(conn.execute('SELECT result_json FROM gt_current_ratings '
+                                             'WHERE release=?', (ACTIVE,)).fetchone()[0])
+        pred = result['prediction']
+        path = coords.path_for(root, snap, pred, ACTIVE, gt=True)
+        path.parent.mkdir(parents=True)
+        marks = dict(pt=[1, 10, 10, 11])
+        prepare = self.enterContext(patch.object(coords, 'prepare_gt'))
+        replay = self.enterContext(patch.object(wb.gt_rating_basis, 'replay'))
+        write = self.enterContext(patch.object(coords, '_atomic'))
+        for payload in (None, '{', json.dumps(marks),
+                        json.dumps(coords._bound(snap, pred, OLD, marks)),
+                        json.dumps(coords._bound(snap, pred, ACTIVE, dict(pt_candidate=marks['pt'])))):
+            if payload is not None:
+                path.write_text(payload)
+            panel = self.build()['left']
+            self.assertEqual(panel['grades'], pred['grades'])
+            self.assertIsNone(panel['pt_band'])
+            self.assertEqual(panel['message'], '缺少正式 PT 价带证据')
+            self.assertEqual(path.read_text() if path.exists() else None, payload)
+
+        valid = json.dumps(coords._bound(snap, pred, ACTIVE, marks))
+        path.write_text(valid)
+        self.assertEqual(self.build()['left']['pt_band'], [10, 11])
+        basis = wb.gt_rating_basis._path(root, snap, result)
+        basis.parent.mkdir(exist_ok=True)
+        basis.write_text(json.dumps(dict(marks=dict(pt=[2, 10, 10, 11]))))
+        panel = self.build()['left']
+        self.assertIsNone(panel['pt_band'])
+        self.assertIn('证据冲突', panel['message'])
+        basis.write_text(json.dumps(dict(marks=marks)))
+        self.assertEqual(self.build()['left']['pt_band'], [10, 11])
+        self.change("UPDATE gt_current_ratings SET result_json=json_set(result_json,"
+                    "'$.marks',json(?)) WHERE release=?", json.dumps(dict(pt=[1, 10, 10, 12])), ACTIVE)
+        panel = self.build()['left']
+        self.assertEqual(panel['grades'], pred['grades'])
+        self.assertIsNone(panel['pt_band'])
+        self.assertIn('证据冲突', panel['message'])
+        self.assertEqual(path.read_text(), valid)
+        prepare.assert_not_called()
+        replay.assert_not_called()
+        write.assert_not_called()
+
     def test_saved_basis_only(self):
         snap = self.build()['snapshot']
         self.change("UPDATE gt_current_ratings SET result_json=json_remove(result_json,"

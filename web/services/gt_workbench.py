@@ -25,7 +25,7 @@ import re
 import sqlite3
 
 from web import config
-from web.services import gt_ai_labels as ai, gt_holdout
+from web.services import chart_coordinates, gt_ai_labels as ai, gt_holdout
 from web.services import gt_inputs, gt_rating_basis, gt_rating, gt_rating_display, gt_rule_versions
 
 DIMS = ('pt', 'dl', 'lk', 'sf', 'ty', 'dn')
@@ -43,13 +43,19 @@ def _references(conn, page):
                               message='历史 labels 表缺失或读取失败')
     if not version:
         return
-    try:
-        members = gt_holdout.membership()
-    except (OSError, ValueError, LookupError, TypeError):
-        members = []
+    members = None
     for side, panel in (('v1', page['left']), ('v2', page['right'])):
-        if panel is None:
+        if panel is None or (side == 'v2' and page['mode'] == 'self'):
             continue
+        if not panel['entry']:
+            page[side] = dict(source='ai', stock_id=sample, version=version, attempts=[],
+                              status='missing_evidence')
+            continue
+        if members is None:
+            try:
+                members = gt_holdout.membership()
+            except (OSError, ValueError, LookupError, TypeError):
+                members = []
         try:
             page[side] = ai.read_reference(conn, sample, version, panel['entry'], holdout=members)
         except sqlite3.Error as exc:
@@ -90,25 +96,49 @@ def _valid_band(band):
             and 0 < band[0] <= band[1])
 
 
+def _pt_mark(marks, pred):
+    try:
+        mark = marks['pt']
+        if isinstance(mark, (list, tuple)):
+            start, end, low, high = mark
+            if (type(start) is type(end) is int and 0 <= start <= end <= pred['bar']
+                    and _valid_band([low, high])):
+                return list(mark)
+    except INVALID:
+        pass
+    return None
+
+
 def _optional_basis(snapshot, result):
+    pred = result['prediction']
+    passing = pred['grades']['pt'] in ('S', 'A', 'B')
+    formal = None
+    if passing:
+        try:
+            coords = chart_coordinates.read(config.CHARTS_DIR, snapshot, pred,
+                                            result['release'], gt=True)
+            formal = _pt_mark(coords, pred)
+        except Exception:
+            # Optional display evidence must never invalidate the saved prediction.
+            pass
     try:
         basis = gt_rating_basis.saved(config.CHARTS_DIR, snapshot, result)
     except Exception:
-        # Optional display evidence must never invalidate the saved prediction.
-        return None, {}
+        basis = None
     if not isinstance(basis, dict):
-        return None, {}
+        basis = {}
     lines = basis.get('lines')
     display = {k: v for k, v in lines.items()
                if k in DIMS and isinstance(v, str) and v.strip()} if isinstance(lines, dict) else {}
-    try:
-        start, end, low, high = basis['marks']['pt']
-        if (type(start) is type(end) is int and 0 <= start <= end <= result['prediction']['bar']
-                and _valid_band([low, high])):
-            return [low, high], display
-    except INVALID:
-        pass
-    return None, display
+    marks = [m for m in (formal, _pt_mark(result.get('marks'), pred),
+                         _pt_mark(basis.get('marks'), pred)) if m]
+    bands = [m[2:] for m in marks]
+    bands.extend(b for b in (result.get('pt_band'), pred.get('pt_band')) if _valid_band(b))
+    if passing and (any(m != marks[0] for m in marks) or any(b != bands[0] for b in bands)):
+        return None, display, '正式 PT 价带证据冲突'
+    if not bands or pred['grades']['pt'] == '不适用':
+        return None, display, '缺少正式 PT 价带证据' if passing else ''
+    return bands[0], display, ''
 
 
 def _saved(conn, stock, snapshot, release):
@@ -136,21 +166,9 @@ def _saved(conn, stock, snapshot, release):
     _require(card.get('analysis_direction', context['direction']) == context['direction'])
     for dim, value in grades.items():
         _require(card.get(dim + '_result', {}).get('score', value) == value)
-    band = result.get('pt_band', pred.get('pt_band'))
-    mark = result.get('marks', {}).get('pt')
-    if mark is not None:
-        start, end, low, high = mark
-        _require(type(start) is type(end) is int and 0 <= start <= end <= pred['bar'])
-        _require(band is None or band == [low, high])
-        band = [low, high]
-    criteria = result.get('criteria', {})
-    lines = {}
-    if band is None or not criteria:
-        saved_band, lines = _optional_basis(snapshot, result)
-        if band is None and grades['pt'] != '不适用':
-            band = saved_band
+    band, lines, message = _optional_basis(snapshot, result)
     return dict(binding, version='V1', release=release, entry=context, grades=grades,
-                pt_band=band, criteria=criteria, lines=lines)
+                pt_band=band, criteria=result.get('criteria', {}), lines=lines, message=message)
 
 
 def _checked(raw, version, stock, snapshot, releases):
@@ -200,6 +218,7 @@ def _read(conn, page, version):
         panel = _checked(raw, version, stock, snapshot, page['releases'])
         if version == 'V1':
             panel['_lines'] = raw['lines']
+            panel['message'] = raw['message']
         return panel
     except INVALID:
         return _panel(version, 'missing', '回执缺证或校验不通过', release)

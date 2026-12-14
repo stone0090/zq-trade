@@ -168,7 +168,7 @@
       <p>提示 SHA256 {{ c.prompt_sha }}<br>规则 SHA256 {{ c.rules_sha }}</p>
       {% endif %}
       {% set statuses = {'computed':'已计算','failed':'失败','not_computed':'未计算','missing_evidence':'缺证'} %}
-      {% for p,a in [(w.left,w.v1),(w.right,w.v2)] if p and a %}
+      {% for p,a in ([(w.left,w.v1)] if check else [(w.left,w.v1),(w.right,w.v2)]) if p and a %}
       <h3>{{ p.version }} 自动入口 · {{ entry(p.entry) }} · {{ statuses[a.status] }}</h3>
       {% if not p.entry %}<p>缺少已核验入口</p>
       {% elif a.status == 'missing_evidence' %}<p>训练资格、冻结输入或标注证据不足</p>{% endif %}
