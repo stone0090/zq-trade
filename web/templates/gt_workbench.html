@@ -92,6 +92,9 @@
         {% else %}{{ diff.left }} → {{ diff.right }}{% endif %}
       {% elif w.comparison == 'same' %}无，已核对项一致
       {% else %}暂无，证据不足，无法判差{% endif %}
+      {% if w.missing_items %}
+      <p>六维评级已核对相符 {{ w.matched_grades }}/{{ w.dims|length }}，缺证项：{{ w.missing_items|join('、') }}。证据不足，不能判定整例一致。</p>
+      {% endif %}
     </div>
     {% endif %}
     {% if w.snapshot %}
@@ -135,6 +138,14 @@
       </table>
       <small>— 表示缺少可展示的证据。PT 判据包含价带。</small>
     </div>
+    {% if w.structure_preview %}
+    <div class="wb-card">
+      <h2>V1 固定坐标诊断 · 本预览中 V2 未评级</h2>
+      {% with structure_preview = w.structure_preview %}
+        {% include "gt_structure_preview.html" %}
+      {% endwith %}
+    </div>
+    {% endif %}
     <section class="wb-card">
       <h2>独立参考标注 · 不参与判差</h2>
       <form method="get">

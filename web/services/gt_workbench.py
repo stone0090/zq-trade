@@ -258,7 +258,7 @@ def build_workbench(database, *, mode='compare', sample='', q='', market='', rel
         page = dict(mode=mode, sample=selected['id'] if selected else sample, q=q, market=market,
                     release=release or active, active_release=active, releases=releases,
                     samples=samples, selected=selected, status='not_found', message='未找到样本',
-                    snapshot=None, left=None, right=None, dims=list(DIMS),
+                    snapshot=None, structure_preview=None, left=None, right=None, dims=list(DIMS),
                     ai_version=ai_version if ai_version.strip() else '', v1=None, v2=None,
                     legacy=None, ai_config=None, ai_versions=[], ai_message='',
                     rows=[], differences=[], first_diff=None, comparison='disabled')
@@ -300,10 +300,29 @@ def build_workbench(database, *, mode='compare', sample='', q='', market='', rel
         page['right'] = deepcopy(page['left']) if mode == 'self' else _read(conn, page, 'V2')
         if mode != 'v2':
             _compare(page)
+            left, right = page['left'], page['right']
+            if mode == 'compare' and left['status'] == right['status'] == 'ok':
+                missing = []
+                for row in page['rows']:
+                    dim = row['dim']
+                    if row['grade'] == 'missing':
+                        missing.append(dim.upper() + ' 评级')
+                    if dim == 'pt':
+                        if left['pt_band'] is None or right['pt_band'] is None:
+                            missing.append('PT 价带')
+                        if ('pt' in left['criteria']) != ('pt' in right['criteria']):
+                            missing.append('PT 判据')
+                    elif row['criterion'] == 'missing':
+                        missing.append(dim.upper() + ' 判据')
+                page['missing_items'] = missing
+                page['matched_grades'] = sum(row['grade'] == 'same' for row in page['rows'])
             # Saved explanations are for display only, never rule comparisons.
             for panel in (page['left'], page['right']):
                 lines = panel.pop('_lines', {})
                 if not panel['criteria']:
                     panel['criteria'] = lines
         _references(conn, page)
+        if mode in ('compare', 'v2') and page['snapshot'] and page['release'] in releases:
+            from .gt_structure_preview import preview
+            page['structure_preview'] = preview(conn, selected, page['snapshot'], page['release'])
         return page
