@@ -23,7 +23,7 @@
   <aside class="wb-card">
     <h2>主库 GT 样本 · {{ w.samples|length }}</h2>
     <form method="get">
-      {{ hidden('release') }}{{ hidden('sample') }}{% if check %}{{ hidden('mode') }}{% endif %}
+      {{ hidden('release') }}{{ hidden('ai_version') }}{{ hidden('sample') }}{% if check %}{{ hidden('mode') }}{% endif %}
       <input type="search" name="q" value="{{ w.q }}" aria-label="搜索样本" placeholder="代码、名称或样本 ID">
       <select name="market" aria-label="市场">
         <option value="">全部市场</option>
@@ -51,7 +51,7 @@
       {% if not single %}
       <form method="get">
         {{ hidden('sample') }}{{ hidden('market') }}{{ hidden('q') }}{% if check %}{{ hidden('mode') }}{% endif %}
-        <label for="wb-release">V1 发行</label>
+        {{ hidden('ai_version') }}<label for="wb-release">V1 发行</label>
         <select id="wb-release" name="release">
           {% if w.release not in w.releases %}<option selected value="{{ w.release or '' }}">无匹配发行</option>{% endif %}
           {% for r in w.releases %}
@@ -70,8 +70,8 @@
         <p>样本 {{ w.sample }}</p>
         <p>输入 SHA256 {{ w.snapshot.sha256 }}</p>
         <p>原始 SHA256 {{ (w.snapshot.historical_source or {}).get('original_frozen_sha256',w.snapshot.sha256) }}</p>
-        {% for p in [w.left,w.right,w.annotation] if p and p.release %}
-        <p>{{ '独立参考标注' if p.version == 'C' else p.version }} 发行 {{ p.release }}{% if p.entry %}<br>评估 SHA256 {{ p.entry.entry_sha }}{% endif %}</p>
+        {% for p in [w.left,w.right] if p and p.release %}
+        <p>{{ p.version }} 发行 {{ p.release }}{% if p.entry %}<br>评估 SHA256 {{ p.entry.entry_sha }}{% endif %}</p>
         {% endfor %}
       </details>
       {% else %}<p class="wb-alert">{{ w.message }}</p>{% endif %}
@@ -135,13 +135,43 @@
       </table>
       <small>— 表示缺少可展示的证据。PT 判据包含价带。</small>
     </div>
-    {% set a = w.annotation %}
     <section class="wb-card">
       <h2>独立参考标注 · 不参与判差</h2>
-      {% if a.message %}<p>{{ a.message }}</p>{% else %}
-      <p>评估点 {{ entry(a.entry) }} · PT 价带 {{ band(a.pt_band) }}</p>
-      {% for d in w.dims %}<p>{{ d|upper }} {{ grade(a,d) }}</p>{% endfor %}
+      <form method="get">
+        {{ hidden('sample') }}{{ hidden('release') }}{{ hidden('market') }}{{ hidden('q') }}
+        {% if check %}{{ hidden('mode') }}{% endif %}
+        <label for="wb-ai">AI 参考版本</label>
+        <select id="wb-ai" name="ai_version">
+          <option value="">未选择</option>
+          {% if w.ai_version and not w.ai_config %}<option selected value="{{ w.ai_version }}">未知版本 {{ w.ai_version }}</option>{% endif %}
+          {% for v in w.ai_versions %}
+          <option value="{{ v.version }}" {% if v.version == w.ai_version %}selected{% endif %}>{{ v.version }} · {{ v.model }}</option>
+          {% endfor %}
+        </select>
+        <button>查看参考</button>
+      </form>
+      {% if w.ai_message %}<p>{{ w.ai_message }}</p>{% endif %}
+      {% set c = w.ai_config %}
+      {% if c %}
+      <p>模型 {{ c.model }} · 提示版本 {{ c.prompt_version }} · 注册 {{ c.created_at }}</p>
+      <p>提示 SHA256 {{ c.prompt_sha }}<br>规则 SHA256 {{ c.rules_sha }}</p>
       {% endif %}
+      {% set statuses = {'computed':'已计算','failed':'失败','not_computed':'未计算','missing_evidence':'缺证'} %}
+      {% for p,a in [(w.left,w.v1),(w.right,w.v2)] if p and a %}
+      <h3>{{ p.version }} 自动入口 · {{ entry(p.entry) }} · {{ statuses[a.status] }}</h3>
+      {% if not p.entry %}<p>缺少已核验入口</p>
+      {% elif a.status == 'missing_evidence' %}<p>训练资格、冻结输入或标注证据不足</p>{% endif %}
+      {% if a.grades %}<p>{% for d in w.dims %}{{ d|upper }} {{ a.grades[d] }} {% endfor %}</p>{% endif %}
+      {% if a.evidence %}<p>依据 K{{ a.evidence.bar_numbers|join('、K') }} · {{ a.evidence.reason }}</p>{% endif %}
+      {% for t in a.attempts %}<p>{{ statuses[t.status] }} · {{ t.created_at }} {{ t.reason or '' }}</p>
+      {% else %}{% if a.reason %}<p>{{ a.reason }}</p>{% endif %}{% endfor %}
+      {% endfor %}
+      <h3>历史 AI 标注 · 版本、模型、提示、规则和入口未知</h3>
+      {% set old = w.legacy.labels %}
+      {% if old %}
+      {% for d in w.dims %}<p>{{ d|upper }} {{ old[d+'_grade'] or '—' }} {{ old[d+'_note'] or '' }}</p>{% endfor %}
+      <p>{{ old.verdict or '' }} {{ old.reason or '' }} · {{ old.created_at or '' }} {{ old.updated_at or '' }}</p>
+      {% else %}<p>{{ w.legacy.message or '暂无标注' }}</p>{% endif %}
     </section>
     {% endif %}
   </section>

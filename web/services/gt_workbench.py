@@ -4,7 +4,7 @@ mode/q/market/sample/release 保留查询（空选择解析为默认值），act
 releases 为活动 SHA 和可选 SHA 列表。samples/selected 为样本摘要列表和选中项
 (id,symbol,symbol_name,market,kline_end_time)，未匹配时 selected=None。
 status/message 表示冻结输入状态，snapshot 为共享小时证据或 None。
-left/right/annotation 为 V1、V2、自检 V1 或 C 面板，隐藏时 None。
+left/right 为 V1、V2 或自检 V1 面板，隐藏时 None。
 面板有 version/release/status/message/entry/grades/pt_band/criteria，entry 为
 entry_context，grades 和 criteria 按小写维度索引，pt_band=[low,high]。
 status 取 ok/missing/uncomputed/failed，未选中为 not_found。
@@ -12,8 +12,8 @@ rows 按 dims 排序，每项 dim/left/right/grade/criterion，比较值 same/di
 differences 为已证差异列表，first_diff 为首项或 None，含 dim/field/left/right。
 comparison 为 same/different/missing/disabled。C 不参与判差。
 
-C/D 适配器返回 None 或 dict(stock_id,input_sha,source_sha,cutoff,version,
-release,entry,grades)，version 为 C 或 V2，release 为独立发行 SHA，
+D 适配器返回 None 或 dict(stock_id,input_sha,source_sha,cutoff,version,
+release,entry,grades)，version 为 V2，release 为独立发行 SHA，
 entry 必须完整，grades 可部分提供，可选 pt_band 和 criteria（各维判据文本）。
 """
 from contextlib import closing
@@ -25,6 +25,7 @@ import re
 import sqlite3
 
 from web import config
+from web.services import gt_ai_labels as ai, gt_holdout
 from web.services import gt_inputs, gt_rating_basis, gt_rating, gt_rating_display, gt_rule_versions
 
 DIMS = ('pt', 'dl', 'lk', 'sf', 'ty', 'dn')
@@ -32,8 +33,29 @@ SHA = re.compile('[0-9a-f]{64}')
 INVALID = (ValueError, TypeError, LookupError, AttributeError, OverflowError)
 
 
-def read_annotation(conn, stock, snapshot):
-    return None
+def _references(conn, page):
+    sample, version = page['sample'], page['ai_version']
+    try:
+        page['legacy'] = ai.read_legacy(conn, sample)
+    except sqlite3.Error:
+        page['legacy'] = dict(source='legacy', labels=None, entry=None, version=None,
+                              model=None, prompt_version=None, prompt_sha=None, rules_sha=None,
+                              message='历史 labels 表缺失或读取失败')
+    if not version:
+        return
+    try:
+        members = gt_holdout.membership()
+    except (OSError, ValueError, LookupError, TypeError):
+        members = []
+    for side, panel in (('v1', page['left']), ('v2', page['right'])):
+        if panel is None:
+            continue
+        try:
+            page[side] = ai.read_reference(conn, sample, version, panel['entry'], holdout=members)
+        except sqlite3.Error as exc:
+            status = 'missing_evidence' if 'no such table' in str(exc) else 'failed'
+            page[side] = dict(source='ai', stock_id=sample, version=version, attempts=[],
+                              status=status, reason='资格或 AI 数据表缺失或读取失败')
 
 
 def read_v2(conn, stock, snapshot):
@@ -169,10 +191,9 @@ def _read(conn, page, version):
             _require(release and release in page['releases'])
             raw = _saved(conn, stock, snapshot, release)
         else:
-            adapter = read_v2 if version == 'V2' else read_annotation
-            raw = adapter(conn, stock.copy(), deepcopy(snapshot))
+            raw = read_v2(conn, stock.copy(), deepcopy(snapshot))
         if raw is None:
-            return _panel(version, 'uncomputed', '暂无标注' if version == 'C' else '未计算', release)
+            return _panel(version, 'uncomputed', '未计算', release)
         if raw.get('error') or raw.get('status') == 'failed':
             return _panel(version, 'failed', '回执报告失败', release)
         _require(raw.get('status', 'ok') == 'ok')
@@ -217,7 +238,7 @@ def _compare(page):
     page['comparison'] = 'different' if differences else 'missing' if missing else 'same'
 
 
-def build_workbench(database, *, mode='compare', sample='', q='', market='', release=''):
+def build_workbench(database, *, mode='compare', sample='', q='', market='', release='', ai_version=''):
     if mode not in ('compare', 'self', 'v2'):
         raise ValueError('未知工作台模式')
     with closing(sqlite3.connect(Path(database).resolve().as_uri() + '?mode=ro', uri=True)) as conn:
@@ -237,8 +258,19 @@ def build_workbench(database, *, mode='compare', sample='', q='', market='', rel
         page = dict(mode=mode, sample=selected['id'] if selected else sample, q=q, market=market,
                     release=release or active, active_release=active, releases=releases,
                     samples=samples, selected=selected, status='not_found', message='未找到样本',
-                    snapshot=None, left=None, right=None, annotation=None, dims=list(DIMS),
+                    snapshot=None, left=None, right=None, dims=list(DIMS),
+                    ai_version=ai_version if ai_version.strip() else '', v1=None, v2=None,
+                    legacy=None, ai_config=None, ai_versions=[], ai_message='',
                     rows=[], differences=[], first_diff=None, comparison='disabled')
+        try:
+            page['ai_versions'] = ai.list_versions(conn)
+            page['ai_config'] = next((v for v in page['ai_versions'] if v['version'] == ai_version), None)
+            if not page['ai_versions']:
+                page['ai_message'] = 'AI 版本表缺失或暂无注册版本'
+            elif page['ai_version'] and not page['ai_config']:
+                page['ai_message'] = '未知 AI 版本'
+        except sqlite3.Error:
+            page['ai_message'] = 'AI 版本表读取失败'
         if not selected:
             return page
         try:
@@ -266,7 +298,6 @@ def build_workbench(database, *, mode='compare', sample='', q='', market='', rel
         if mode != 'v2':
             page['left'] = _read(conn, page, 'V1')
         page['right'] = deepcopy(page['left']) if mode == 'self' else _read(conn, page, 'V2')
-        page['annotation'] = _read(conn, page, 'C')
         if mode != 'v2':
             _compare(page)
             # Saved explanations are for display only, never rule comparisons.
@@ -274,4 +305,5 @@ def build_workbench(database, *, mode='compare', sample='', q='', market='', rel
                 lines = panel.pop('_lines', {})
                 if not panel['criteria']:
                     panel['criteria'] = lines
+        _references(conn, page)
         return page
