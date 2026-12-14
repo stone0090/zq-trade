@@ -108,6 +108,20 @@ class WorkbenchPages(unittest.TestCase):
         self.assertNotIn('<proof>', html)
         self.assertEqual(before, self.db.read_bytes())
 
+    def test_single_self_reference_and_missing_entry(self):
+        self.install_ai()
+        with patch.object(ai, 'read_reference', wraps=ai.read_reference) as read:
+            html = self.page(mode='self', sample=FIRST, ai_version='trial')
+            self.assertEqual(html.count('&lt;proof&gt;'), 1)
+            read.assert_called_once()
+            read.reset_mock()
+            self.membership.reset_mock()
+            page = gt_workbench.build_workbench(self.db, sample=SECOND, ai_version='trial')
+            for side in ('v1', 'v2'):
+                self.assertEqual(page[side]['status'], 'missing_evidence')
+            read.assert_not_called()
+            self.membership.assert_not_called()
+
     def test_exact_binding(self):
         entry = self.install_ai()
         for version in ('other', 'unknown'):

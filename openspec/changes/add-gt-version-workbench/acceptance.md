@@ -48,3 +48,9 @@
 | 各侧 config、attempts | 已注册且入口有效时返回模型、提示版本、提示及规则摘要和配置时间。尝试按追加顺序，最新一次字段同时出现在该侧顶层 |
 
 仅 status=computed 且入口与目标一致才可读取该侧 grades 和 evidence.bar_numbers、evidence.reason 作已计算参考。failed 见 reason，missing_evidence 为资格、行情、入口或结果缺证，not_computed 为无匹配记录或未注册版本。未接 V2 时 v2 缺入口，不借用 v1。只读查询不注册、不建表、不触发标注。上线前由总控核实封存排除清单，并逐例验证真实回读。
+
+## M1-B2 · 正式 GT 坐标
+
+合入 E 的 473454ed。V1 通过档经 chart_coordinates.read(..., gt=True) 读取绑定正式坐标，与已存判据和内嵌标记交叉检查。可沿用无冲突的既有价带，缺失或冲突时提示并保留等级。候选标记不作正式价带。未调用 prepare_gt 或 replay。自检仅显示一次 V1 入口 AI 参考。
+
+隔离运行 tests.test_gt_workbench 与 tests.test_gt_workbench_pages 共 21 项通过，包含真实格式的合成坐标、损坏、错版、冲突及缺证。单项 OpenSpec 严格检查通过。未运行全量，未发布，未触碰生产数据。
