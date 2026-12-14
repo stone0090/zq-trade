@@ -22,7 +22,7 @@
 3. 分布单测。原带间隔 19、30，跨度 49，覆盖 49/130（37.69%），首轮前空白 70 根超过跨度，单独失效。沿用 pt_min_touch_interval=20 作为平均间隔工程假设，未按固定等分切窗。001219 K384/417/453 间隔 33、36，ACM K394–490 为 97 根，603308 K177 和 K183–185 同轮且 K215 启动不补轮。依据 baseline.md 第 72、217、86 行，单测用受控摆动复现这些条件，真实冻结评级另见定向表。
 4. 固定入口沿用 dl_recover_balance 的 request 上下文及 rate_market，目标取封存原生坐标。TGLS 固定和自动均 K337 long，封存 S/A/A/2nd/C/不适用，候选 S/C/A/不适用/不适用/不适用，均近两周没机会。001219 与 TGLS 的参考机会为近1周有机会，原有分组差异未消除。
 
-## 自动入口实测
+## 首轮自动入口实测（历史记录）
 
 |套件|版本|六维平铺|整例全对|机会分组|差异 / improved / regressed|
 |---|---|---|---|---|---|
@@ -47,7 +47,7 @@
 |target|NMAX|b72ac379-c7a2-44a6-9493-1ecdc6f8d6d6|K495 long S/A/A/2nd/A/S 近1周有机会|K495 long S/A/A/2nd/A/S 近1周有机会|neutral|—|
 |target|TGLS|d85b61d9-65df-422c-99c0-cab3c8f2b33b|K337 long S/A/A/2nd/C/不适用 近两周没机会|K337 long S/C/A/不适用/不适用/不适用 近两周没机会|improved|grades,reason|
 
-## 门禁及边界
+## 首轮门禁及边界（历史记录）
 
 - 第 1 轮定向约 13 分钟，improved 仅 TGLS（PT A→C，SF 2nd、TY C 变不适用，原 TY 原因清除），regressed 无。其余八例和 93 例留出集均无脚本可见差异。fixed33 约 17 分钟、independent60 约 21 分钟，单套件耗时较长，按约定未跑 regression276。仅设计例净增，停止迭代，未开启第二轮。不能据此宣称库内其余 234 例无退步。
 - 新增单测 8/8。设置 PT_SNAPSHOT 指向只读副本、PT_RECEIPT 指向定向 --output 文件后，用上文 Python 前缀运行 `-m unittest discover -s tests -p test_pt_envelope.py`。未提供输入时两项冻结检查跳过。openspec validate --all --strict 通过 8/8。
@@ -59,3 +59,32 @@
 TGLS 封存固定入口取自指定 wave1_t2_300140_tgls.md 的同版冻结诊断，候选固定入口为本次独立实跑。附加的封存固定入口逐调用跟踪因开销过高停止，只完成 002877、001219、BWA，三例均与各自封存自动 prediction 一致。这个诊断没有替代或中断上表的自动回放。
 
 原工作树的共享 Git 索引锁写入被沙箱阻止，提权请求失败。提交保存在隔离目录内同名分支的本地副本，bundle 依赖本页列出的起点。原分支指针未移动。
+
+## 2026-12-14 合入前补验（基于 c71dab4f，未重封）
+
+- 在原生等待平台重选未命中时，按父窗和候选原顺序选择首条通过复核的重叠宽带。同中心常规带必须也有前段反应。保留独立带、穿越恢复和证据不足保护。重绑证据见 `basis.pt_short_window.replacement`，原带首失效见 `basis.pt_rebind_reason`。
+- 沿用等待平台独立三轮给 B 的规则。固定 bar、方向、entry_sha，在新父窗和价带下复测 DL、LK，走原生门禁和 SF、TY、DN，外层继续用同一绑定核验资格、释放和尾段。受控例 S/A/A/2nd/C/不适用 → S/B/B/1st/A/S。双带对照仅改变首根最高价 9.95 → 10，宽带三轮不变，常规带由无前段反应变为有，解除 padding_only_prefix。
+- 使用主库只读克隆和 replay_pt_acceptance 的 sqlite 单例入口实跑，TGLS K337 long 仍为 S/C/A/不适用/不适用/不适用，近两周没机会，旧 TY 原因已清除。有效备选走通由合成测试验证。本次未重跑其余定向和留出对照。
+- test_pt_envelope.py 退出 0，默认 8 通过、2 跳过，带 PT_SNAPSHOT 为 9 通过、1 跳过。OpenSpec 严格检查退出 0，8/8。scripts/test.py 退出 1，前 22 套通过，test_rating_parity.py 16 个方法中 14 通过，2 个方法共 3 项失败。分套补跑 test_rating_engine.py 退出 1，18 通过、1 失败，test_gt_doubtful_brief.py 退出 0，5/5。四项均关联未重封，audit 为 875/876，仅 short_platform.py 摘要变化。
+
+### 601995 裁定口径与原生资格保护
+
+- 2026-12-14，只读冻结输入，正式版严格验签后与改前候选分别重放。601995 K237 short 的 dl_failed_departure.grade 先返回 S/B/B/1st/C/不适用，PT=B 未触发 PT=C 分支，单独调用 release_without_rebuilt_balance 也返回 None。原生 platform_qualification 在 recovered_waiting_platform 无结果处原样返回。候选的 short_window_proof 遇到穿越保护退出，未进 rebind。
+- 库内 C 来自已核 K165–234 共 70 根的 adjudication。replay_pt_acceptance 主进程复用 verify_rating_parity.approved_reply 及原凭据摘要，原生结果另存 native_candidate。原生等级、入口或裁定证据不符时报错。独立防护仅在存在 replacement 时预检原生资格，原生改判交还正常链路。
+- 同一冻结库按 601995、TGLS 两例调用 inventory、双进程 evaluate、record_candidate、summarize，退出 0，regressed=0。601995 裁定后 C，其余不适用，TGLS K337 long S/C/A/不适用/不适用/不适用。未重跑 regression276 全套。
+
+## 最新候选验收（未重封）
+
+- `short_platform.py` 与 `tests/test_pt_envelope.py` 已补齐有效备选全链重绑定、双带归属对照与原生资格优先守卫。`scripts/replay_pt_acceptance.py` 已修复 GT 库内 adjudication 投影对等校验。
+- 回放使用 `--unsealed-candidate`，封存基线为 `ac2ef26f108e`。
+
+|套件|count|diff / improved / regressed|vs_baseline 整例一致|vs_reference 整例|vs_reference 六维平铺|
+|---|---:|---|---|---|---|
+|target10（TGLS、601995 和 8 个控制例）|10|1 / 1 / 0|—|10/10 (100.0%)|37/37 (100.0%)|
+|fixed33|33|0 / 0 / 0|33/33 (100.0%)|25/33 (75.76%)|—|
+|independent60|60|0 / 0 / 0|60/60 (100.0%)|52/57 (91.23%)|—|
+
+- target10 中仅 TGLS 改善为 `S/C/A/不适用/不适用/不适用`。601995 维持基线裁定 DL=C，原生候选维持 `S/B/B/1st/C/不适用`。
+- regression276 在 adjudication 投影修复前初跑，count=276，274/276 与基线零差异。两处差异中，TGLS 为改善，601995 的额外差异已定位并由 target10 复核清零。合入重封前可按需补跑最终候选的 276 例全量回放。
+- `tests/test_pt_envelope.py` 带 `PT_SNAPSHOT` 与 target10 的 `PT_RECEIPT`，11/11 通过（0 跳过、0 失败）。`tests/test_replay_pt_acceptance.py` 6/6 通过。`openspec validate --all --strict` 8/8 通过。
+- `tests/test_rating_engine.py` 与 `tests/test_rating_parity.py` 合计 35 项，仅因 `short_platform.py` 尚未重封触发 4 项预期封存摘要校验失败，清单 875/876 一致。

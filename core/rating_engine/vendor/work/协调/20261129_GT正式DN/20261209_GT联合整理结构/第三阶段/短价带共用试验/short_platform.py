@@ -97,6 +97,8 @@ def short_window_proof(bars, mark, launch, at, side, market, spans, settled):
     turning_points, _ = confirmed_swings(DataFrame(bars[:end + 1]), SCALES[-1])
     turns = [point for point in turning_points if point[1] == turn_side]
     by_parent = []
+    replacement = None
+    unresolved = False
     for left in parents:
         def review(level):
             return envelope_review(bars, level, left, start, end, side, turns, settled)
@@ -130,8 +132,12 @@ def short_window_proof(bars, mark, launch, at, side, market, spans, settled):
                 comparison['standard'] = standard
                 if not standard['prefix']:
                     comparison['failure'] = 'padding_only_prefix'
-                if comparison['failure'] in (None, 'insufficient'):
-                    return None
+                if comparison['failure'] == 'insufficient':
+                    unresolved = True
+                elif comparison['failure'] is None and replacement is None:
+                    # Keep parent and cluster enumeration order, never rank on grades.
+                    replacement = dict(span=[left, end], band=list(level), center=source['center'],
+                                       reason=original['failure'], source='short_envelope')
             original_reset = original['reset']
             comparison_reset = comparison['reset']
             if original_reset and (not comparison_reset
@@ -141,10 +147,55 @@ def short_window_proof(bars, mark, launch, at, side, market, spans, settled):
         if not comparisons:
             return None
         by_parent.append({'span': [left, end], 'original': original, 'comparisons': comparisons})
-    return {'mark': list(mark), 'launch': launch, 'parents': by_parent}
+    proof = {'mark': list(mark), 'launch': launch, 'parents': by_parent}
+    if replacement:
+        proof['replacement'] = replacement
+    elif unresolved:
+        return None
+    return proof
 
 
-def qualify(market, result, worker, retained_platform, settled):
+def rebind(market, result, worker, proof, use_selected_band):
+    """Apply the waiting-platform three-round rule at the unchanged entry."""
+    from scripts.v3_benchmark.modular_v5.facts import plain
+
+    price = proof['replacement']
+    pred = result['prediction']
+    ty = worker.ty
+    point = pred['bar'], pred['direction']
+
+    def same_entry(row):
+        return all(row[key] == pred[key] for key in ('bar', 'direction', 'entry_sha'))
+
+    with use_selected_band(ty.engine, worker, pred, price):
+        menu = ty.engine.menu(market)
+        measured = worker.deps.at(ty.bank, market, menu, point)
+        if not same_entry(measured) or measured['grades']['dl'] != 'S':
+            return result
+        # Three confirmed returns establish B, not the old band's A.
+        edits = {'pt': 'B', 'lk': measured['grades']['lk']}
+        trial = worker.deps.with_reference_letters(ty.bank, market, menu, measured, edits)
+        if not trial['effective'] or not same_entry(trial['result']):
+            return result
+        rerated = plain(worker.rate(market, ty.sf.rate(market, trial['result'])))
+    revised = rerated['prediction']
+    grades = revised['grades']
+    if (not same_entry(revised) or grades['dl'] != 'S'
+            or any(grades[k] != v for k, v in edits.items())
+            or any(not same_entry(rerated[key]) for key in ('sf_observation', 'ty_observation'))):
+        return result
+    basis = result.get('basis') or {}
+    changed = [key for key in grades if grades[key] != pred['grades'][key]]
+    return {**result, 'ty_reason': None, 'dn_reason': None, **rerated,
+            'reselected_platform': price,
+            'basis': {**basis, **(rerated.get('basis') or {}),
+                      'pt_mark': [*price['span'], *price['band']], 'pt_short_window': proof,
+                      'pt_rebind_reason': price['reason'],
+                      'pt_line': f"原带未通过长包络复核（{price['reason']}），同段备选带独立回试达标，按新带重评。",
+                      'changed_dimensions': list(dict.fromkeys((*basis.get('changed_dimensions', ()), *changed)))}}
+
+
+def qualify(market, result, worker, retained_platform, settled, use_selected_band=None, base=None):
     """Apply an evidenced PT failure using the existing standard grading gate."""
     from core.types import AnalyzerConfig
 
@@ -167,6 +218,13 @@ def qualify(market, result, worker, retained_platform, settled):
     proof = short_window_proof(market['bars'], mark, launch, at, side, market['market'], spans, settled)
     if proof is None:
         return result
+    if ('replacement' in proof) != (use_selected_band is not None):
+        return result
+    if 'replacement' in proof:
+        # Probe only actual replacements, before changing the price scope.
+        # Leave any native revision to the normal qualification/release chain.
+        if base is None or base(market, result, worker, retained_platform) is not result:
+            return result
     fixed = worker.deps.with_reference_letters
     menu = engine.menu(market)
     exact = {key: prediction[key] for key in ('bar', 'direction', 'entry_sha')}
@@ -177,6 +235,8 @@ def qualify(market, result, worker, retained_platform, settled):
             return result
         if any(check['grades'][k] != grades[k] for k in ('dl', 'pt', 'lk')):
             return result
+        if 'replacement' in proof:
+            return rebind(market, result, worker, proof, use_selected_band)
         trial = fixed(worker.ty.bank, market, menu, prediction, {'pt': 'C', 'lk': grades['lk']})
     except AssertionError as error:
         if worker.ty.editor.__globals__['unsupported_control'](error):
@@ -214,3 +274,16 @@ def install(qualification):
         return qualify(market, result, worker, retained_platform, settled)
 
     bindings['platform_qualification'] = check
+
+    # Resolve a replacement *before* the native scope around qualification,
+    # release and standard_tail opens. Keep native recovery decisions first.
+    waiting = bindings['rescore_waiting_platform']
+
+    def select(market, result, worker, retained_platform):
+        parent = waiting(market, result, worker, retained_platform)
+        if parent is not result or not retained_platform:
+            return parent
+        return qualify(market, parent, worker, retained_platform, settled,
+                       bindings['use_selected_band'], base=original)
+
+    bindings['rescore_waiting_platform'] = select

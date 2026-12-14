@@ -3,7 +3,10 @@ import json
 import os
 from pathlib import Path
 import runpy
+import sys
 import unittest
+from contextlib import contextmanager, nullcontext
+from types import SimpleNamespace as NS
 from unittest.mock import patch
 
 from pandas import DataFrame
@@ -67,20 +70,142 @@ class EnvelopeTests(unittest.TestCase):
         self.assertEqual(rows['TGLS']['candidate']['grades'],
                          dict(dl='S', pt='C', lk='A', sf='不适用', ty='不适用', dn='不适用'))
 
-    def test_independent_alternative_blocks_rejection(self):
-        proof = module['short_window_proof']
+    def paired_proof(self, prefix_high, uncertain=False):
+        # Only the first wick changes. The wide band always sees three visits.
+        bars = [dict(Open=9, Close=9, High=9.5, Low=8) for _ in range(105)]
+        for i in (10, 48, 84):
+            bars[i]['High'] = prefix_high if i == 10 else 10.2
         bands = [((10, 11), dict(source='platform', center=10.5)),
                  ((9.9, 11.1), dict(source='boundary_search', center=10.5))]
-        valid = dict(failure=None, reset=None, upper_rounds=3, required=3, prefix=[10])
-        original = dict(valid, failure='no_prefix_return', prefix=[])
-        for state in (None, 'insufficient'):
-            alternate = dict(valid, failure=state)
-            with patch('core.gt_platform_evidence.band_candidates', return_value=bands), \
-                    patch('core.analyzer.structure_cycles.confirmed_swings', return_value=([], [])), \
-                    patch.dict(proof.__globals__, envelope_review=lambda bars, level, *args:
-                               original if level == (10.1, 11) else alternate):
-                self.assertIsNone(proof([{}]*105, (40, 99, 10.1, 11), 100, 102, 'long', 'US',
-                                        dict(selected_structure=[40,101], balance_envelope_96=[0,101]), bool))
+        turns = [(30, 'low', 35), (60, 'low', 65)]
+        swings = turns, [1]*len(bars)
+        conflict = (patch('core.gt_platform_evidence.group_retests', return_value=(None, []))
+                    if uncertain else nullcontext())
+        with (patch('core.gt_platform_evidence.band_candidates', return_value=bands),
+              patch('core.analyzer.structure_cycles.confirmed_swings', return_value=swings),
+              patch('core.gt_platform_evidence.confirmed_swings', return_value=swings), conflict):
+            return module['short_window_proof'](
+                bars, (40, 99, 10.1, 11), 100, 102, 'long', 'US',
+                dict(selected_structure=[40, 101], balance_envelope_96=[0, 101]), bool)
+
+    def test_padding_only_prefix(self):
+        for high, expected in ((9.95, 'padding_only_prefix'), (10, None)):
+            with self.subTest(high=high):
+                proof = self.paired_proof(high)
+                wide = proof['parents'][0]['comparisons'][0]
+                self.assertEqual(wide['rounds'], [10, 48, 84])
+                self.assertEqual(wide['standard']['prefix'], [] if expected else [10])
+                self.assertEqual(wide['failure'], expected)
+                self.assertEqual('replacement' in proof, expected is None)
+
+    def test_uncertain_alternative_blocks_rejection(self):
+        self.assertIsNone(self.paired_proof(10, uncertain=True))
+
+    def test_native_revision_precedes_rebind(self):
+        proof = self.paired_proof(10)
+        parent = dict(prediction=dict(bar=102, direction='long', entry_sha='frozen',
+                                      grades=dict(dl='S', pt='A', lk='A')),
+                      ty_observation=dict(launch=100), basis=dict(pt_mark=proof['mark']))
+        engine = NS(observations=lambda *args: (NS(dataset='frozen'), {}, None, None))
+        worker = NS(ty=NS(engine=engine), deps=NS(digest=str))
+        market = dict(bars=[{}]*105, market='US')
+        qualification = runpy.run_path(str(next(Path('core/rating_engine/vendor').rglob('gt_rating_qualification.py'))))
+        scope = qualification['install'].__globals__
+        scope['rescore_waiting_platform'] = lambda m, r, *args: r
+        scope['platform_qualification'] = lambda *args: revised
+        module['install'](qualification)
+        with (patch.dict(module['qualify'].__globals__, short_window_proof=lambda *args: proof),
+              patch.dict(module['qualify'].__globals__, rebind=self.fail)):
+            for revised in (dict(parent, prediction=dict(parent['prediction'], grades={'pt': 'C'})),
+                            dict(parent)):
+                selected = scope['rescore_waiting_platform'](market, parent, worker, bool)
+                self.assertIs(selected, parent)
+                self.assertIs(scope['platform_qualification'](market, selected, worker, bool), revised)
+
+    def test_rebind_full_chain(self):
+        proof = self.paired_proof(10)
+        price = proof['replacement']
+        self.assertEqual((price['span'], price['band'], price['center']), ([0, 99], [9.9, 11.1], 10.5))
+        entry = dict(bar=102, direction='long', entry_sha='frozen')
+        grades = dict(dl='S', pt='A', lk='A', sf='2nd', ty='C', dn='不适用')
+        before = dict(prediction=dict(entry, grades=grades), ty_observation=dict(entry, launch=100),
+                      basis=dict(pt_mark=[40, 99, 10.1, 11]), ty_reason='old')
+        market = dict(bars=[{}]*105, market='US')
+        active, calls = [], []
+
+        @contextmanager
+        def bind(engine, worker, prediction, selected):
+            self.assertEqual(selected, price)
+            active.append(selected)
+            try:
+                yield
+            finally:
+                active.pop()
+
+        def measure(bank, data, menu, point):
+            self.assertEqual(point, (102, 'long'))
+            self.assertEqual(menu, price)
+            calls.append('DL/LK')
+            return dict(entry, grades=dict(grades, lk='B'))
+
+        def fixed(bank, data, menu, pred, edits):
+            if active:
+                self.assertEqual(edits, dict(pt='B', lk='B'))
+                calls.append('PT')
+            return dict(effective=True, result=dict(pred, grades=dict(pred['grades'], **edits)))
+
+        def release(data, pred):
+            self.assertEqual(active, [price])
+            calls.append('SF')
+            return dict(prediction=dict(pred, grades=dict(pred['grades'], sf='1st')),
+                        sf_observation=dict(entry, sf='1st'))
+
+        def tail(data, row):
+            self.assertEqual(active, [price])
+            calls.append('TY/DN')
+            return dict(row, prediction=dict(entry, grades=dict(row['prediction']['grades'], ty='A', dn='S')),
+                        ty_observation=dict(entry, ty='A', launch=100))
+
+        engine = NS(observations=lambda *args: (NS(dataset='frozen'), {}, None, None),
+                    menu=lambda data: active[0] if active else None)
+        worker = NS(ty=NS(engine=engine, bank=None, sf=NS(rate=release)), rate=tail,
+                    deps=NS(digest=str, at=measure, with_reference_letters=fixed,
+                            threadpool_limits=lambda **kwargs: nullcontext()))
+
+        def stage(name):
+            def verify(data, row, current_worker, retained):
+                if name == 'qualification' and not active:
+                    self.assertIs(row, before)
+                    calls.append('original')
+                    return row
+                self.assertEqual(active, [price])
+                self.assertEqual(row['basis']['pt_mark'], [0, 99, 9.9, 11.1])
+                calls.append(name)
+                return row
+            return verify
+
+        qualification = runpy.run_path(str(next(Path('core/rating_engine/vendor').rglob('gt_rating_qualification.py'))))
+        scope = qualification['install'].__globals__
+        scope.update(use_selected_band=bind, rescore_waiting_platform=lambda m, r, *args: r,
+                     rescore_reentered_parent=lambda m, r, *args: r,
+                     platform_qualification=stage('qualification'), standard_tail=stage('standard_tail'))
+        module['install'](qualification)
+        upstream = NS(clock=NS(runtime=lambda: worker))
+        runtime = {'rate': lambda: None}
+        with (patch.dict(module['qualify'].__globals__, short_window_proof=lambda *args: proof),
+              patch.dict(sys.modules, {'完整窗口介入': NS(upstream=upstream)}),
+              patch.dict(runtime['rate'].__globals__, load_candidate=lambda: (lambda job: {'new': before}, None))):
+            qualification['install'](runtime, stage('release'), bool)
+            evaluate, _ = runtime['rate'].__globals__['load_candidate']()
+            after = evaluate({'chart': market})['new']
+        self.assertEqual(active, [])
+        self.assertEqual(calls, ['original', 'DL/LK', 'PT', 'SF', 'TY/DN', 'qualification', 'release', 'standard_tail'])
+        self.assertEqual(after['prediction'], dict(entry, grades=dict(
+            dl='S', pt='B', lk='B', sf='1st', ty='A', dn='S')))
+        self.assertEqual(after['basis']['pt_mark'], [0, 99, 9.9, 11.1])
+        self.assertEqual(after['basis']['pt_rebind_reason'], 'no_prefix_return')
+        self.assertEqual(after['basis']['changed_dimensions'], ['pt', 'lk', 'sf', 'ty', 'dn'])
+        self.assertIsNone(after['ty_reason'])
 
     @unittest.skipUnless(os.getenv('PT_SNAPSHOT'), 'requires read-only GT snapshot')
     def test_frozen_tgls(self):

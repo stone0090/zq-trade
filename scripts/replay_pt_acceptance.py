@@ -7,6 +7,7 @@ import multiprocessing
 import os
 from pathlib import Path
 import sys
+from types import SimpleNamespace
 
 sys.dont_write_bytecode = True
 os.environ['PYTHONDONTWRITEBYTECODE'] = '1'
@@ -75,6 +76,8 @@ def inventory(db, data, batches, release, ids):
                     raise ValueError(ident)
                 rows.append(dict(id=ident, symbol=row['symbol'], suite=batch, reference=ref,
                                  baseline=prediction(receipt), sha=row['input_sha']))
+                if receipt.get('adjudication'):
+                    rows[-1]['adjudication'] = receipt['adjudication']
         else:
             members, cards = sealed_batch(data / 'gt-holdout' / batch, batch)
             preds, inputs = load_holdout_batch(data, batch, release)
@@ -96,6 +99,8 @@ def inventory(db, data, batches, release, ids):
             snap = snapshot_from_connection(db, row['id'])
             if snap['sha256'] != row.pop('sha'):
                 raise ValueError(f"Frozen input differs: {row['id']}")
+            if 'adjudication' in row and row['adjudication']['input_sha'] != snap['sha256']:
+                raise ValueError(f"Adjudicated input differs: {row['id']}")
             row['market'] = snap['dataset']
     return selected
 
@@ -109,10 +114,29 @@ def initialize(unsealed):
     runtime = pipeline.build_runtime(config, verify=not unsealed)
 
 
-def evaluate(market):
+def evaluate(market, review=False):
     from core.rating_engine.pipeline import evaluate_market
     reply = evaluate_market(market, runtime=runtime)
-    return prediction(reply)
+    return reply if review else prediction(reply)
+
+
+def record_candidate(row, market, result):
+    if 'adjudication' not in row:
+        row['candidate'] = result
+        return
+    # Compare like-for-like with the GT library. The parity verifier rejects
+    # drift in the frozen input, entry or native grades before projection.
+    from scripts.verify_rating_parity import (ADJUDICATION_SOURCE, ADJUDICATION_SHA,
+                                             approved_reply, read_json)
+    ident, symbol, evidence = row['id'], row['symbol'], row['adjudication']
+    approvals, _ = read_json(ADJUDICATION_SOURCE, ADJUDICATION_SHA)
+    approval, = (item for item in approvals if item['id'] == ident)
+    case = SimpleNamespace(id=ident, symbol=symbol, value=dict(dataset=market, sha256=evidence['input_sha']))
+    projected = approved_reply(case, result, approval)
+    if projected['adjudication'] != evidence:
+        raise ValueError(f'Adjudication differs: {ident}')
+    row['native_candidate'] = prediction(result)
+    row['candidate'] = prediction(projected)
 
 
 def score(actual, expected):
@@ -178,8 +202,10 @@ def main(argv=None):
     with ProcessPoolExecutor(min(args.workers, len(rows)), initializer=initialize,
                              mp_context=multiprocessing.get_context('spawn'),
                              initargs=(args.unsealed_candidate,)) as pool:
-        for row, result in zip(rows, pool.map(evaluate, [r.pop('market') for r in rows])):
-            row['candidate'] = result
+        reviews = ['adjudication' in r for r in rows]
+        markets = [r.pop('market') for r in rows]
+        for row, market, result in zip(rows, markets, pool.map(evaluate, markets, reviews)):
+            record_candidate(row, market, result)
     summary = dict(summarize(rows), baseline_release=args.baseline_release,
                    unsealed_candidate=args.unsealed_candidate)
     if args.output:

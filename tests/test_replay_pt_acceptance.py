@@ -14,6 +14,24 @@ from scripts import replay_pt_acceptance as replay
 
 
 class ReplayTests(unittest.TestCase):
+    def test_keep_native_and_validate_projection(self):
+        from scripts import verify_rating_parity as parity
+
+        evidence = dict(input_sha='frozen', span=[164, 233])
+        row = dict(id='reviewed', symbol='example', adjudication=evidence)
+        native = dict(bar=236, direction='short', grades={'dl': 'S'}, group=replay.NO)
+        receipt = dict(prediction=native)
+        projected = dict(prediction=dict(native, grades={'dl': 'C'}), adjudication=evidence)
+        with (patch.object(parity, 'read_json', return_value=([{'id': row['id']}], None)),
+              patch.object(parity, 'approved_reply', return_value=projected) as verify):
+            replay.record_candidate(row, {}, receipt)
+            self.assertIs(verify.call_args.args[1], receipt)
+            self.assertEqual(row['native_candidate']['grades']['dl'], 'S')
+            self.assertEqual(row['candidate']['grades']['dl'], 'C')
+            projected['adjudication'] = dict(evidence, span=[165, 233])
+            with self.assertRaisesRegex(ValueError, 'Adjudication differs'):
+                replay.record_candidate(row, {}, receipt)
+
     def test_select(self):
         rows = [dict(symbol=s, id=str(i)) for i, s in enumerate(['ABC', 'XYZ', 'ABC', 'DEF'])]
         self.assertEqual(replay.select(rows, 'abc, 1,2'), rows[:3])
