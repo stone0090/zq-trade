@@ -202,8 +202,14 @@ def failure(conn,task,error):
   failures=(row[0] if row else 0)+1
   from web.services.runtime_settings import integer
   maximum=integer(conn,'scan_daily_max_attempts')
-  retry=(datetime.now()+timedelta(minutes=min(60,2**min(failures,6)))).isoformat() if failures<maximum else None
-  if failures>=maximum:error=str(error)+'；已达到当日自动失败尝试上限，可手动重新准备或等待新一日批次'
+  from web.services.premarket_schedule import STALE_WINDOW
+  if failures>=maximum:
+   retry=None
+   error=str(error)+'；已达到当日自动失败尝试上限，可手动重新准备或等待新一日批次'
+  elif layer['layer']=='attention' and STALE_WINDOW in str(error):
+   retry=conn.execute('SELECT next_scan_at FROM stocks WHERE id=?',(task['stock_id'],)).fetchone()[0]
+  else:
+   retry=(datetime.now()+timedelta(minutes=min(60,2**min(failures,6)))).isoformat()
   conn.execute("UPDATE scan_daily_targets SET state='failed',retry_at=?,error=?,failures=? WHERE day=? AND stock_id=?",(retry,str(error)[:1000],failures,layer['day'],task['stock_id']))
  else:
   retry=conn.execute('SELECT next_scan_at FROM stocks WHERE id=?',(task['stock_id'],)).fetchone()[0]
