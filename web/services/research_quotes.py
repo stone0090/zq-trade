@@ -5,6 +5,9 @@ import pandas as pd
 import os
 from web.services.market_clock import calendar,validate_analysis_time
 
+STALE_SESSION = '行情未更新到最近一个交易日，请刷新行情后重试'
+STALE_HOUR_PREFIX = STALE_SESSION + '；[stale-hour-v1] 来源='
+
 def completed_bars(frame,market,label,now=None):
     now=now or datetime.now(timezone.utc)
     if label not in ('start','end'):raise ValueError('须显式声明供应商K线时间为开始或结束')
@@ -127,8 +130,18 @@ def fetch_research_bars(symbol,market,now=None,*,receipt_dir=None,analysis_only=
     else:raise ValueError('研究报价仅支持US/HK/CN显式来源')
     frame=validate_hourly_data(frame);complete=completed_bars(frame,market,label,now)
     if analysis_only:
-        from core.data.market_clock import analysis_mode
-        mode=analysis_mode(market,complete.attrs['quote_bar_end'],now)
+        from core.data.market_clock import ZONES,analysis_mode,latest_bucket
+        end=complete.attrs['quote_bar_end']
+        try:
+            mode=analysis_mode(market,end,now)
+        except ValueError as exc:
+            if str(exc)!=STALE_SESSION:raise
+            try:
+                reference=latest_bucket(market,now).astimezone(ZoneInfo(ZONES[market]))
+            except Exception:
+                # Missing diagnostic evidence must not replace the original rejection.
+                raise exc from None
+            raise ValueError(f'{STALE_HOUR_PREFIX}{source}；最后完整小时={pd.Timestamp(end).tz_convert(ZONES[market]).isoformat()}；参考小时={reference.isoformat()}') from exc
     else:mode=validate_analysis_time(market,complete.attrs['quote_bar_end'],now,include_hk_auction=market=='hk')
     from web.services.source_receipts import finish
     source_receipt=finish(receipt,frame,complete,market=market,symbol=symbol,label=label,evaluation_cutoff=now)

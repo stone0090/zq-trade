@@ -10,6 +10,8 @@ import math,json
 from web.services.market_clock import calendar
 ZONES={'cn':'Asia/Shanghai','hk':'Asia/Hong_Kong','us':'America/New_York'}
 VERSION='attention-v4'
+STALE_WINDOW='；关注窗口='
+STALE_BACKOFF='；相同过期行情重复失败，自动退避至下一窗口 '
 
 def aware(value):
     value=datetime.fromisoformat(value) if isinstance(value,str) else value
@@ -63,6 +65,8 @@ def refresh(conn,now=None):
             plan=next_window(row['market'],stamp,target_date=aware(row['next_scan_at']).astimezone(ZoneInfo(ZONES[row['market']])).date())
         # Preserve a failed attempt's backoff inside its active window.
         due=max(plan['start'],aware(row['next_scan_at'])) if row['scan_error'] and row['next_scan_at'] and aware(row['next_scan_at'])<plan['deadline'] else plan['start']
+        if row['next_scan_at'] and (row['scan_error'] or '').endswith(STALE_BACKOFF+row['next_scan_at']):
+            due=max(due,aware(row['next_scan_at']))
         conn.execute('UPDATE stocks SET next_scan_at=?,scan_window_start_at=?,scan_deadline_at=?,horizon_version=? WHERE id=?',
                      (local_db(due),local_db(plan['start']),local_db(plan['deadline']),VERSION,row['id']))
 

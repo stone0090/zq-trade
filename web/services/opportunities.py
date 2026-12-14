@@ -151,26 +151,53 @@ def record_result(conn, task, result, chart_dir, now=None, *, visual_review=Fals
         (str(uuid.uuid4()),opportunity_id,now,now,'pending' if mode == 'live' else 'blocked',None if mode == 'live' else closed_reason))
 
 
+def _attention_stale_retry(row, error, now, retry):
+    from web.services import premarket_schedule as schedule
+    from web.services.research_quotes import STALE_HOUR_PREFIX
+    if row['opportunity_horizon']=='soon' or not error.startswith(STALE_HOUR_PREFIX):
+        return error,retry
+    try:
+        window=schedule.next_window(row['market'],now)
+        if not window['start']<=schedule.aware(now)<window['deadline']:
+            return error,retry
+        # Only active attention failures carry this window identity across restarts.
+        evidence=error+schedule.STALE_WINDOW+window['session']
+        previous=(row['scan_error'] or '').partition(schedule.STALE_BACKOFF)[0]
+        if previous!=evidence:
+            return evidence,retry
+        following=schedule.following_plan(row['market'],'week',now)
+        due=schedule.local_db(following['start'])
+    except Exception:
+        # A calendar failure must not abort the failure transaction.
+        return error,retry
+    return evidence+schedule.STALE_BACKOFF+due,due
+
+
 def record_failure(conn, task, error):
     from web.services.two_layer_scan import research_task
     if research_task(conn,task):
         from web.services.two_layer_scan import failure
         failure(conn,task,error)
         return
-    row = conn.execute('SELECT monitoring_state FROM stocks WHERE id=?',(task['stock_id'],)).fetchone()
+    row = conn.execute('SELECT monitoring_state,market,opportunity_horizon,scan_failures,scan_error FROM stocks WHERE id=?',
+                       (task['stock_id'],)).fetchone()
     if not row or row['monitoring_state'] != 'enabled':
         return
     # Daily batch failures have their own retry ledger. They do not describe
     # the validity of the currently observed session or its focus schedule.
+    layer=None
     if conn.execute("SELECT 1 FROM sqlite_master WHERE name='scan_run_layers'").fetchone():
         layer=conn.execute('SELECT layer FROM scan_run_layers WHERE run_id=?',(task.get('scan_run_id'),)).fetchone()
         if layer and layer['layer']=='daily':
             from web.services.two_layer_scan import failure as layer_failure
             layer_failure(conn,task,error)
             return
-    failures = conn.execute('SELECT scan_failures FROM stocks WHERE id=?',(task['stock_id'],)).fetchone()[0]+1
-    retry = datetime.now()+timedelta(minutes=min(60,2**min(failures,6)))
-    conn.execute('UPDATE stocks SET scan_failures=?,scan_error=?,next_scan_at=? WHERE id=?',(failures,error[:2000],retry.isoformat(),task['stock_id']))
+    failures = row['scan_failures']+1
+    now=datetime.now()
+    retry = (now+timedelta(minutes=min(60,2**min(failures,6)))).isoformat()
+    if layer and layer['layer']=='attention':
+        error,retry=_attention_stale_retry(row,error,now,retry)
+    conn.execute('UPDATE stocks SET scan_failures=?,scan_error=?,next_scan_at=? WHERE id=?',(failures,error[:2000],retry,task['stock_id']))
     conn.execute("UPDATE opportunities SET validity='unknown' WHERE stock_id=? AND strategy_mode='standard' AND active=1",(task['stock_id'],))
     conn.execute("""UPDATE notification_outbox SET state='blocked',last_error='最新扫描失败，等待有效数据'
         WHERE state IN ('pending','failed') AND opportunity_id IN
