@@ -101,8 +101,14 @@ class WorkbenchTests(unittest.TestCase):
                 self.assertEqual(check['left'], check['right'])
                 self.assertEqual(check['right']['version'], 'V1')
                 self.assertEqual(check['comparison'], 'same')
-            with patch.object(wb, '_saved') as saved:
-                preview = self.build(mode='v2')
+            with patch.object(wb, '_saved') as saved, patch(
+                    'web.services.gt_structure_preview.preview') as diagnostic:
+                preview = self.build(mode='v2', release=OLD)
+                diagnostic.assert_called_once()
+                self.assertEqual(diagnostic.call_args.args[1:],
+                                 (preview['selected'], preview['snapshot'], OLD))
+                self.assertIs(preview['structure_preview'], diagnostic.return_value)
+                self.assertEqual(preview['right']['version'], 'V2')
                 saved.assert_not_called()
                 self.assertIsNone(preview['left'])
                 self.assertEqual(preview['right']['grades'], {})

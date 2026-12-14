@@ -108,8 +108,8 @@ class StructurePreviewTests(unittest.TestCase):
                 else:
                     self.result.pop('ty_observation', None)
                 self.assertEqual(self.read()['missing'], expected)
-                # B also reads optional display evidence when the PT mark is absent.
-                self.assertEqual(saved.call_count, 1 if 'pt' in keys else 2)
+                # D checks coordinate provenance and B reads display evidence once each.
+                self.assertEqual(saved.call_count, 2)
                 for label in expected:
                     self.assertIn(label, self.html)
 
