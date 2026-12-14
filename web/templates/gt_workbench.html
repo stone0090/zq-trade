@@ -164,6 +164,9 @@
       {% if w.ai_message %}<p>{{ w.ai_message }}</p>{% endif %}
       {% set c = w.ai_config %}
       {% if c %}
+      {% if c.prompt_version == 'gt-blind-p1' %}
+      <p role="alert"><strong><mark>旧试点规则曾允许 DL=A/B，仅供追溯，不作为验收依据</mark></strong></p>
+      {% endif %}
       <p>模型 {{ c.model }} · 提示版本 {{ c.prompt_version }} · 注册 {{ c.created_at }}</p>
       <p>提示 SHA256 {{ c.prompt_sha }}<br>规则 SHA256 {{ c.rules_sha }}</p>
       {% endif %}
@@ -172,10 +175,11 @@
       <h3>{{ p.version }} 自动入口 · {{ entry(p.entry) }} · {{ statuses[a.status] }}</h3>
       {% if not p.entry %}<p>缺少已核验入口</p>
       {% elif a.status == 'missing_evidence' %}<p>训练资格、冻结输入或标注证据不足</p>{% endif %}
-      {% if a.grades %}<p>{% for d in w.dims %}{{ d|upper }} {{ a.grades[d] }} {% endfor %}</p>{% endif %}
-      {% if a.evidence %}<p>依据 K{{ a.evidence.bar_numbers|join('、K') }} · {{ a.evidence.reason }}</p>{% endif %}
-      {% for t in a.attempts %}<p>{{ statuses[t.status] }} · {{ t.created_at }} {{ t.reason or '' }}</p>
-      {% else %}{% if a.reason %}<p>{{ a.reason }}</p>{% endif %}{% endfor %}
+      {% if a.status == 'missing_evidence' and a.reason %}<p>{{ a.reason }}</p>{% endif %}
+      {% if a.status == 'computed' and a.grades %}<p>{% for d in w.dims %}{{ d|upper }} {{ a.grades[d] }} {% endfor %}</p>{% endif %}
+      {% if a.status == 'computed' and a.evidence %}<p>依据 K{{ a.evidence.bar_numbers|join('、K') }} · {{ a.evidence.reason }}</p>{% endif %}
+      {% for t in a.attempts %}<p>{{ statuses[t.status] }} · {{ t.created_at }} {% if t.status != 'missing_evidence' or t.reason != a.reason %}{{ t.reason or '' }}{% endif %}</p>
+      {% else %}{% if a.status != 'missing_evidence' and a.reason %}<p>{{ a.reason }}</p>{% endif %}{% endfor %}
       {% endfor %}
       <h3>历史 AI 标注 · 版本、模型、提示、规则和入口未知</h3>
       {% set old = w.legacy.labels %}

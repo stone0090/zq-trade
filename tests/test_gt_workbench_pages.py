@@ -44,7 +44,7 @@ class WorkbenchPages(unittest.TestCase):
 
     api = '/api/gt/compare/ai'
 
-    def install_ai(self):
+    def install_ai(self, prompt='p1'):
         entry = gt_workbench.build_workbench(self.db, sample=FIRST)['left']['entry']
         with closing(sqlite3.connect(self.db)) as conn, conn:
             conn.execute("CREATE TABLE tags(id, name)")
@@ -56,10 +56,10 @@ class WorkbenchPages(unittest.TestCase):
             conn.execute("INSERT INTO labels(stock_id,pt_grade,reason) VALUES(?,'A','<old>')", (FIRST,))
             ai.migrate(conn)
             for version in ('trial', 'other'):
-                ai.register_version(conn, version, model='synthetic', prompt_version='p1',
+                ai.register_version(conn, version, model='synthetic', prompt_version=prompt if version == 'trial' else 'p1',
                                     prompt_sha='a'*64, rules_sha='b'*64)
             ai.record_attempt(conn, FIRST, 'trial', entry, holdout=self.members,
-                              grades=dict(pt='C', dl='A', lk='S', sf='1st', ty='A', dn='B'),
+                              grades=dict(pt='C', dl='S', lk='S', sf='不适用', ty='不适用', dn='不适用'),
                               evidence=dict(bar_numbers=[1, 20], reason='<proof>'))
         return entry
 
@@ -103,10 +103,32 @@ class WorkbenchPages(unittest.TestCase):
         self.assertNotIn('"bars"', json.dumps(result))
         html = self.page(sample=FIRST, ai_version='trial', q='甲', market='cn')
         for token in ('&lt;proof&gt;', 'K1、K20', 'ai_version=trial', 'a'*64,
-                      'V2 未计算，证据不足，无法判差', 'PT C', '已计算'):
+                      'V2 未计算，证据不足，无法判差', 'DL S', 'PT C', 'LK S', 'SF 不适用', 'TY 不适用', 'DN 不适用', '已计算'):
             self.assertIn(token, html)
         self.assertNotIn('<proof>', html)
         self.assertEqual(before, self.db.read_bytes())
+
+    def test_pilot_warning_and_missing_reference(self):
+        self.install_ai(prompt='gt-blind-p1')
+        warning = '旧试点规则曾允许 DL=A/B，仅供追溯，不作为验收依据'
+        read = ai.read_reference
+
+        def missing(*args, **kwargs):
+            ref = read(*args, **kwargs)
+            if ref['status'] == 'computed':
+                ref.update(status='missing_evidence', reason='<脱敏原因>')
+                ref['grades']['dl'] = 'B'
+                ref['attempts'][-1]['status'] = 'missing_evidence'
+            return ref
+
+        with patch.object(ai, 'read_reference', missing):
+            html = self.page(sample=FIRST, ai_version='trial')
+        self.assertIn(warning, html)
+        self.assertIn('&lt;脱敏原因&gt;', html)
+        self.assertNotIn('DL B', html)
+        self.assertNotIn('&lt;proof&gt;', html)
+        self.assertIn('&lt;old&gt;', html)
+        self.assertNotIn(warning, self.page(sample=FIRST, ai_version='other'))
 
     def test_single_self_reference_and_missing_entry(self):
         self.install_ai()
