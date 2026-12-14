@@ -17,6 +17,11 @@ UNITTEST_SUITES = (
     'test_v1_review_evidence.py',
     'test_attention_stale_backoff.py',
     'test_gt_blind_pilot.py',
+    'test_gt_workbench_structure.py',
+    'test_gt_structure_preview.py',
+    'test_gt_ai_control.py',
+    'test_gt_blind_runner.py',
+    'test_gt_ai_pilot_batch.py',
     'test_gt_annotation_review.py',
 )
 
