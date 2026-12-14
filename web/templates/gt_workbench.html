@@ -1,0 +1,155 @@
+{% extends "base.html" %}
+{% set single = w.mode == 'v2' %}
+{% set check = w.mode == 'self' %}
+{% set title = 'V2 只读预览' if single else 'V1 对 V1 展示自检' if check else 'V1 与 V2 版本对照' %}
+{% set markets = {'cn':'A 股','hk':'港股','us':'美股'} %}
+{% set states = {'same':'一致','different':'不同','missing':'缺证'} %}
+{% set reasons = {'uncomputed':'未计算','missing':'缺证','failed':'失败'} %}
+{% macro entry(e) -%}
+  {% if e %}K{{ e.bar_number }} · {{ e.time }} · {{ {'long':'多','short':'空'}.get(e.direction,e.direction) }}{% else %}—{% endif %}
+{%- endmacro %}
+{% macro band(b) -%}{{ b|join(' – ') if b else '—' }}{%- endmacro %}
+{% macro hidden(key) %}
+  {% if w[key] %}<input type="hidden" name="{{ key }}" value="{{ w[key] }}">{% endif %}
+{% endmacro %}
+{% macro grade(p,d) %}
+  <strong>{{ p.grades.get(d,'—') }}</strong>
+  {% if d in p.criteria %}<small>{{ p.criteria[d] }}</small>{% endif %}
+{% endmacro %}
+{% block title %}{{ title }} · GT 工作台{% endblock %}
+{% block head %}<link rel="stylesheet" href="/static/css/gt-workbench.css">{% endblock %}
+{% block content %}
+<div class="wb">
+  <aside class="wb-card">
+    <h2>主库 GT 样本 · {{ w.samples|length }}</h2>
+    <form method="get">
+      {{ hidden('release') }}{{ hidden('sample') }}{% if check %}{{ hidden('mode') }}{% endif %}
+      <input type="search" name="q" value="{{ w.q }}" aria-label="搜索样本" placeholder="代码、名称或样本 ID">
+      <select name="market" aria-label="市场">
+        <option value="">全部市场</option>
+        {% if w.market and w.market not in markets %}<option selected>{{ w.market }}</option>{% endif %}
+        {% for key,name in markets.items() %}<option value="{{ key }}" {% if w.market == key %}selected{% endif %}>{{ name }}</option>{% endfor %}
+      </select>
+      <button>筛选</button><a href="{{ link(q='',market='') }}">清除</a>
+    </form>
+    <div class="wb-list">
+      {% for s in w.samples %}
+      <a href="{{ link(sample=s.id) }}" {% if s.id == w.sample %}aria-current="true"{% endif %}>
+        <strong>{{ s.symbol }}</strong> {{ s.symbol_name or '' }}
+        <small>{{ markets.get(s.market,s.market) }} · {{ s.kline_end_time }}</small>
+      </a>
+      {% else %}没有匹配的样本{% endfor %}
+    </div>
+  </aside>
+  <section>
+    <header class="wb-card">
+      <div class="wb-line">
+        <h1>{{ title }}</h1>
+        {% if not single %}<a href="{{ compare_url if check else link('self') }}">{{ '返回版本对照' if check else 'V1 对 V1 展示自检' }}</a>{% endif %}
+      </div>
+      {% if check %}<p>两侧复用已存同一回执，不重新计算。仅检查展示一致性。</p>{% endif %}
+      {% if not single %}
+      <form method="get">
+        {{ hidden('sample') }}{{ hidden('market') }}{{ hidden('q') }}{% if check %}{{ hidden('mode') }}{% endif %}
+        <label for="wb-release">V1 发行</label>
+        <select id="wb-release" name="release">
+          {% if w.release not in w.releases %}<option selected value="{{ w.release or '' }}">无匹配发行</option>{% endif %}
+          {% for r in w.releases %}
+          <option value="{{ r }}" title="{{ r }}" {% if r == w.release %}selected{% endif %}>{{ r[:12] }}{{ ' · 活动' if r == w.active_release }}</option>
+          {% endfor %}
+        </select>
+        <button>切换</button>
+      </form>
+      {% endif %}
+      {% if w.selected %}
+      <h2>{{ w.selected.symbol }} {{ w.selected.symbol_name or '' }} · {{ markets.get(w.selected.market,w.selected.market) }}</h2>
+      <p>图末 {{ w.snapshot.dataset.bars[-1].time if w.snapshot else '—' }} · 样本截止 {{ w.selected.kline_end_time }}</p>
+      {% if w.snapshot %}
+      <details>
+        <summary>冻结证据 · 小时 K 线 {{ w.snapshot.dataset.bars|length }} 根 · {{ w.snapshot.dataset.timezone }}</summary>
+        <p>样本 {{ w.sample }}</p>
+        <p>输入 SHA256 {{ w.snapshot.sha256 }}</p>
+        <p>原始 SHA256 {{ (w.snapshot.historical_source or {}).get('original_frozen_sha256',w.snapshot.sha256) }}</p>
+        {% for p in [w.left,w.right,w.annotation] if p and p.release %}
+        <p>{{ '独立参考标注' if p.version == 'C' else p.version }} 发行 {{ p.release }}{% if p.entry %}<br>评估 SHA256 {{ p.entry.entry_sha }}{% endif %}</p>
+        {% endfor %}
+      </details>
+      {% else %}<p class="wb-alert">{{ w.message }}</p>{% endif %}
+      {% else %}<p>{{ w.message }}，请从列表选择或调整筛选。</p>{% endif %}
+    </header>
+    {% if w.selected %}
+    {% if not single %}
+    {% set diff = w.first_diff %}
+    <div class="wb-card wb-result {{ w.comparison }}">
+      <strong>首个确证差异</strong>
+      {% set unavailable = [w.left,w.right]|rejectattr('status','equalto','ok')|unique(attribute='version')|list %}
+      {% if unavailable %}
+        {% for p in unavailable %}{{ p.version }} {{ reasons[p.status] }}{{ '、' if not loop.last }}{% endfor %}，证据不足，无法判差
+      {% elif diff %}
+        {{ diff.dim|upper if diff.dim != 'entry' else '' }} {{ {'entry':'评估点','grade':'评级','criteria':'判据','pt_band':'价带'}[diff.field] }}
+        {% if diff.field == 'entry' %}{{ entry(diff.left) }} → {{ entry(diff.right) }}
+        {% elif diff.field == 'pt_band' %}{{ band(diff.left) }} → {{ band(diff.right) }}
+        {% else %}{{ diff.left }} → {{ diff.right }}{% endif %}
+      {% elif w.comparison == 'same' %}无，已核对项一致
+      {% else %}暂无，证据不足，无法判差{% endif %}
+    </div>
+    {% endif %}
+    {% if w.snapshot %}
+    <p class="wb-legend">选中图表后按左右键逐根查看{{ '，双图联动' if not single }}。紫色虚线标记评估收线，黄色价带表示 PT 范围。</p>
+    {% endif %}
+    <div class="wb-charts">
+      {% for p in [w.left,w.right] if p %}
+      <article class="wb-card">
+        <h2>{{ p.version }} {{ '· 自检' if check and loop.last }} <span>{{ p.release[:12] if p.release else '' }}</span></h2>
+        <p class="{{ 'wb-alert' if p.status != 'ok' }}">{{ p.message or '回执已核验' }}{{ ' · 裸图' if w.snapshot and not p.entry }}</p>
+        <p>评估点 {{ entry(p.entry) }}</p>
+        <p>PT 价带 {{ band(p.pt_band) }}</p>
+        {% if w.snapshot %}
+        <canvas data-wb-chart tabindex="0" aria-label="{{ p.version }} 小时 K 线"
+          {% if p.entry %}data-entry="{{ p.entry.bar_number }}"{% endif %}
+          {% if p.pt_band %}data-band="{{ p.pt_band|tojson }}"{% endif %}></canvas>
+        <div class="wb-readout" aria-live="polite"></div>
+        {% endif %}
+      </article>
+      {% endfor %}
+    </div>
+    <div class="wb-card">
+      <h2>六维评级与判据</h2>
+      <table>
+        <thead><tr><th>维度</th>{% if not single %}<th>V1</th>{% endif %}<th>{{ w.right.version }}{{ ' 自检' if check }}</th>{% if not single %}<th>评级 / 判据</th>{% endif %}</tr></thead>
+        <tbody>
+        {% for d in w.dims %}
+          <tr><th>{{ d|upper }}</th>
+          {% if not single %}<td>{{ grade(w.left,d) }}</td>{% endif %}
+          <td>{{ grade(w.right,d) }}</td>
+          {% if not single %}
+          {% set row = w.rows[loop.index0] %}
+          {% if unavailable %}
+          <td>{% for status in unavailable|map(attribute='status')|unique %}{{ reasons[status] }}{{ ' / ' if not loop.last }}{% endfor %}</td>
+          {% else %}
+          <td><span class="{{ row.grade }}">{{ states[row.grade] }}</span> / <span class="{{ row.criterion }}">{{ states[row.criterion] }}</span></td>
+          {% endif %}
+          {% endif %}</tr>
+        {% endfor %}
+        </tbody>
+      </table>
+      <small>— 表示缺少可展示的证据。PT 判据包含价带。</small>
+    </div>
+    {% set a = w.annotation %}
+    <section class="wb-card">
+      <h2>独立参考标注 · 不参与判差</h2>
+      {% if a.message %}<p>{{ a.message }}</p>{% else %}
+      <p>评估点 {{ entry(a.entry) }} · PT 价带 {{ band(a.pt_band) }}</p>
+      {% for d in w.dims %}<p>{{ d|upper }} {{ grade(a,d) }}</p>{% endfor %}
+      {% endif %}
+    </section>
+    {% endif %}
+  </section>
+</div>
+{% endblock %}
+{% block scripts %}
+{% if w.snapshot %}
+<script id="wb-bars" type="application/json">{{ w.snapshot.dataset.bars|tojson }}</script>
+{% endif %}
+<script src="/static/gt-workbench.js" defer></script>
+{% endblock %}
