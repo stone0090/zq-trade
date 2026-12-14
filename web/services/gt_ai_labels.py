@@ -1,5 +1,5 @@
 """Training-only AI references. Callers own migration and transaction boundaries."""
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 import json
 from math import isfinite
 import re
@@ -114,6 +114,9 @@ def _check_ends(ds):
             if market == 'hk':
                 valid = ((valid and clock != '12:30:00') or clock in (
                     '12:00:00', '14:00:00', '15:00:00'))
+        # Frozen HK feeds can include the closing auction in the last hourly bucket.
+        if market == 'hk' and stamp == close + timedelta(minutes=10):
+            continue
         if not valid or stamp > close:
             raise ValueError('非小时收线')
 
