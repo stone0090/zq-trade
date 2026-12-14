@@ -74,39 +74,66 @@ class AnnotationReviewTests(WorkflowFixture, unittest.TestCase):
         self.assertEqual(missing_system['human']['reason'], '等待系统结果')
 
     def test_compare_requires_bound_passing_platform(self):
-        with (patch('web.services.gt_rule_versions.read_snapshot', return_value={'sha256': 'frozen'}),
-              patch('web.services.gt_rating.saved', return_value={'grades': self.grades,
-                    'prediction': {'entry_sha': 'entry'}, 'release': 'active'}),
-              patch('web.services.chart_coordinates.read', return_value={'pt_candidate': [0, 90, 1, 2]}) as coordinates):
+        from core.rating_engine.config import RELEASE_SHA
+
+        entry = dict(input_sha='a' * 64, entry_sha='b' * 64, bar_number=233,
+                     time='2026-11-20 10:30:00', direction='short', release=RELEASE_SHA)
+        pred = dict(entry_sha=entry['entry_sha'], bar=232, direction='short',
+                    grades={k.removesuffix('_grade'): v for k, v in self.grades.items()})
+        rating = dict(grades=self.grades, prediction=pred, release=RELEASE_SHA, record=entry['entry_sha'])
+        loaded = ({'sha256': entry['input_sha']}, rating, entry)
+        with (patch('web.services.gt_annotation_review._load', return_value=loaded),
+              patch('web.services.chart_coordinates.prepare_gt', return_value={'pt_candidate': [0, 90, 1, 2]}) as prepare,
+              patch('web.services.chart_coordinates.read', return_value={'pt': [0, 90, 1, 2]}) as coordinates):
             draft = self.review('compare', human=self.grades)
             self.assertEqual(draft['status'], 'doubtful')
-            self.review('compare', state=draft, expected=409, human=self.grades, system_grades=self.grades)
+            fields = dict(human=self.grades, system_grades=self.grades, system_entry=entry)
+            error = self.review('compare', state=draft, expected=409, **fields)
+            self.assertIn('PT', error['detail'])
             self.assertEqual(self.client.get(self.endpoint).json()['revision'], draft['revision'])
-            coordinates.return_value = {'pt': [0, 90, 1, 2]}
-            confirmed = self.review('compare', state=draft, human=self.grades, system_grades=self.grades)
+            coordinates.assert_not_called()
+            prepare.return_value = coordinates.return_value
+            confirmed = self.review('compare', state=draft, **fields)
             self.assertEqual(confirmed['status'], 'accurate')
+            coordinates.assert_called_once()
 
     def test_compare_records_entry_and_rejects_new_entry_with_identical_grades(self):
-        original_entry = dict(input_sha='a' * 64, entry_sha='b' * 64,
+        from core.rating_engine.config import RELEASE_SHA
+
+        original_entry = dict(input_sha='a' * 64, entry_sha='b' * 64, release=RELEASE_SHA,
                               bar_number=233, time='2026-11-20 10:30:00', direction='short')
         new_entry = dict(original_entry, entry_sha='c' * 64, bar_number=234,
                          time='2026-11-20 11:30:00')
-        with patch('web.routes.labels.saved_system_grades', return_value=self.grades):
-            with patch('web.routes.labels.saved_system_entry', return_value=original_entry):
-                legacy = self.review('compare', human=self.grades, system_grades=self.grades)
-                self.assertIsNone(legacy['review_entry'])
-                self.assertEqual(legacy['system_entry'], original_entry)
-                bound = self.review('compare', state=legacy, human=self.grades,
-                                    system_grades=self.grades, system_entry=original_entry)
-                self.assertEqual(bound['review_entry'], original_entry)
-                self.assertEqual(bound['human'], {**self.grades, 'reason': ''})
-            with patch('web.routes.labels.saved_system_entry', return_value=new_entry):
-                self.review('compare', expected=409, state=bound, human=self.grades,
-                            system_grades=self.grades, system_entry=original_entry)
-                state = self.client.get(self.endpoint).json()
-                self.assertEqual(state['system_entry'], new_entry)
-                self.assertEqual(state['review_entry'], original_entry)
-                self.assertEqual(state['revision'], bound['revision'])
+
+        def loaded(entry):
+            pred = dict(entry_sha=entry['entry_sha'], bar=entry['bar_number'] - 1, direction=entry['direction'],
+                        grades={k.removesuffix('_grade'): v for k, v in self.grades.items()})
+            rating = dict(grades=self.grades, prediction=pred, release=RELEASE_SHA, record=entry['entry_sha'])
+            return {'sha256': entry['input_sha']}, rating, entry
+
+        marks = {'pt': [0, 90, 1, 2]}
+        with (patch('web.services.gt_annotation_review._load', return_value=loaded(original_entry)) as load,
+              patch('web.services.chart_coordinates.prepare_gt', return_value=marks),
+              patch('web.services.chart_coordinates.read', return_value=marks)):
+            legacy = self.review('compare', human=self.grades)
+            self.assertEqual(legacy['status'], 'doubtful')
+            self.assertIsNone(legacy['review_entry'])
+            self.assertEqual(legacy['system_entry'], original_entry)
+            bound = self.review('compare', state=legacy, human=self.grades,
+                                system_grades=self.grades, system_entry=original_entry)
+            self.assertEqual(bound['status'], 'accurate')
+            self.assertEqual(bound['review_entry'], original_entry)
+            self.assertEqual(bound['human'], {**self.grades, 'reason': ''})
+            load.return_value = loaded(new_entry)
+            error = self.review('compare', expected=409, state=bound, human=self.grades,
+                                system_grades=self.grades, system_entry=original_entry)
+            self.assertIn('入口', error['detail'])
+            state = self.client.get(self.endpoint).json()
+            self.assertEqual(state['system_entry'], new_entry)
+            self.assertEqual(state['review_entry'], original_entry)
+            self.assertEqual(state['revision'], bound['revision'])
+            self.assertEqual(state['status'], bound['status'])
+            self.assertEqual(state['human'], bound['human'])
 
     def test_saving_ai_rating_applies_stop_conditions(self):
         scenarios = (

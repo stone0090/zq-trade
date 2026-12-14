@@ -1,6 +1,8 @@
 """Presentation-only price and bar coordinates bound to the rating and input."""
 import hashlib
 import json
+import subprocess
+import sys
 from math import isfinite
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -16,9 +18,23 @@ def path_for(root,snapshot,prediction,release,*,gt=False):
 def read(root,snapshot,prediction,release,*,gt=False):
     try:
         result=json.loads(path_for(root,snapshot,prediction,release,gt=gt).read_bytes())
-    except (OSError,ValueError):
+        if not isinstance(result, dict):
+            return None
+        if gt and ("marks" in result or "checksum" in result):
+            from web.services.gt_rating_display import market_digest
+            marks = result["marks"]
+            checksum = result.pop("checksum")
+            if (checksum != market_digest(result)
+                    or checksum != _bound(snapshot, prediction, release, marks)["checksum"]
+                    or not _eligible(snapshot, prediction, release)):
+                return None
+            _formal(marks, prediction)
+            return sanitize(marks, prediction)
+        if gt and prediction["grades"]["pt"] in ("S", "A", "B"):
+            result.pop("pt", None)  # Legacy files do not establish provenance.
+        return sanitize(result, prediction)
+    except (OSError, ValueError, TypeError, LookupError, AttributeError, OverflowError, RecursionError):
         return None
-    return sanitize(result,prediction) if isinstance(result,dict) else None
 
 
 def sanitize(marks,prediction):
@@ -61,12 +77,15 @@ def sanitize(marks,prediction):
 
 
 def write(root,snapshot,prediction,release,marks,*,gt=False):
-    path=path_for(root,snapshot,prediction,release,gt=gt)
+    _atomic(path_for(root,snapshot,prediction,release,gt=gt), sanitize(marks,prediction))
+
+
+def _atomic(path, payload):
     path.parent.mkdir(parents=True,exist_ok=True)
     with NamedTemporaryFile(dir=path.parent,mode='w',encoding='utf-8',delete=False) as f:
         temp=Path(f.name)
         try:
-            json.dump(sanitize(marks,prediction),f,ensure_ascii=False,allow_nan=False)
+            json.dump(payload,f,ensure_ascii=False,allow_nan=False)
             f.flush()
             temp.replace(path)
         finally:
@@ -110,7 +129,16 @@ def merge(root,snapshot,prediction,release,marks,*,gt=False):
     if stored is None:
         # Preserve the render key of existing cached charts until there is new evidence.
         return marks
-    return sanitize({**stored,**(marks or {})},prediction)
+    combined = {**stored, **(marks or {})}
+    if gt and "pt" in stored and prediction["grades"]["pt"] in ("S", "A", "B"):
+        if (marks and "pt" in marks
+                and sanitize({"pt": marks["pt"]}, prediction).get("pt") != stored["pt"]):
+            combined.pop("pt")
+            combined.pop("pt_candidate", None)
+    output = sanitize(combined, prediction)
+    if gt and marks:
+        output.update({key: marks[key] for key in ("lk", "sf") if key in marks})
+    return output
 
 
 def gt_urls(stock_id,snapshot,rating,root):
@@ -134,32 +162,89 @@ def gt_urls(stock_id,snapshot,rating,root):
     return bare,base+'&basis=false&rev='+revision
 
 
-def prepare_gt(root,snapshot,rating):
-    import logging
-    import subprocess
-    import sys
-    from web.services.gt_rating_basis import saved as legacy_basis
+def _eligible(snapshot, prediction, release):
+    from core.rating_engine.config import RELEASE_SHA
+    from web.services.gt_rating_display import DIMS, PASSING, entry, market_digest
 
-    pred,release=rating['prediction'],rating['release']
-    if read(root,snapshot,pred,release,gt=True) is not None:
-        return
-    prior=(legacy_basis(root,snapshot,rating) or {}).get('marks',{})
-    if pred['grades']['dl']!='S':
-        write(root,snapshot,pred,release,prior,gt=True)
-        return
-    need=[]
-    if 'dl' not in prior:
-        need.append('dl_window')
-    if pred['grades']['pt'] in ('S','A','B','C') and 'pt' not in prior:
-        need.append('pt')
-    if need:
-        try:
-            program=Path(__file__).with_name('chart_coordinates_worker.py')
-            response=subprocess.run([sys.executable,'-I','-B',str(program)],text=True,
-                       input=json.dumps({'snapshot':snapshot,'rating':rating,'need':need},allow_nan=False),
-                       capture_output=True,check=True,timeout=120)
-            prior={**json.loads(response.stdout),**prior}
-        except (OSError,ValueError,subprocess.SubprocessError):
-            logging.getLogger(__name__).exception('GT 标注坐标暂未能核验')
-            return
-    write(root,snapshot,pred,release,prior,gt=True)
+    dataset, grades = snapshot['dataset'], prediction['grades']
+    if (release != RELEASE_SHA or dataset['period'] != '1h'
+            or market_digest(dataset) != snapshot['sha256'] or set(grades) != set(DIMS)
+            or grades['dl'] != 'S' or grades['pt'] not in PASSING):
+        return False
+    entry(dataset, prediction)
+    return True
+
+
+def _bound(snapshot, prediction, release, marks):
+    from web.services.gt_rating_display import market_digest
+
+    payload = dict(input_sha=snapshot['sha256'], release=release, prediction=prediction, marks=marks)
+    return dict(payload, checksum=market_digest(payload))
+
+
+def _formal(marks, prediction):
+    pt = sanitize(marks, prediction).get('pt')
+    if not pt or pt[2] <= 0 or 'pt_candidate' in marks:
+        raise ValueError('缺少可信正式平台价带')
+    return pt
+
+
+def _retained(dataset, prediction):
+    program = Path(__file__).resolve().with_name('chart_coordinates_worker.py')
+    response = subprocess.run([sys.executable, '-I', '-B', str(program)], text=True,
+                              input=json.dumps(dict(dataset=dataset, prediction=prediction), allow_nan=False),
+                              capture_output=True, check=True, timeout=120)
+    return json.loads(response.stdout)
+
+
+def prepare_gt(root, snapshot, rating):
+    """Verify passing PT outside the write transaction, then publish chart coordinates."""
+    from web.services.gt_rating_basis import _SPECIAL_BASIS_SPECS, saved
+    from web.services.gt_rating_display import market_digest
+
+    try:
+        pred, release = rating['prediction'], rating['release']
+        if (not _eligible(snapshot, pred, release) or rating['record'] != pred['entry_sha']
+                or rating.get('input_sha', snapshot['sha256']) != snapshot['sha256']
+                or rating['grades'] != {k + '_grade': v for k, v in pred['grades'].items()}):
+            return None
+        expected = dict(input_sha=snapshot['sha256'], release=release, prediction=pred)
+        prior = read(root, snapshot, pred, release, gt=True) or {}
+        # Only the bound format can supply passing PT on read. Never promote
+        # other overlays from a legacy file into a newly checksummed record.
+        if 'pt' not in prior:
+            prior = {}
+        special = any(rating.get(spec[0]) for spec in _SPECIAL_BASIS_SPECS)
+        basis = saved(root, snapshot, rating)
+        if basis is None and not special:
+            basis = {'marks': {}}
+        if (not isinstance(basis.get('marks'), dict)
+                or any(k in basis and market_digest(basis[k]) != market_digest(v)
+                       for k, v in expected.items())
+                or ('receipt' in basis and market_digest(basis['receipt']) != market_digest(expected))):
+            return None
+        marks = basis['marks']
+        if 'pt_candidate' in marks:
+            return None
+        claimed = _formal(marks, pred) if 'pt' in marks else None
+        pt = prior.get('pt')
+        if pt is None:
+            if special and claimed:
+                pt = claimed
+            elif pred['grades']['pt'] in ('A', 'B'):
+                result = _retained(snapshot['dataset'], pred)
+                if market_digest(result['receipt']) != market_digest(expected):
+                    return None
+                pt = _formal(result['marks'], pred)
+            else:
+                return None
+        if claimed and claimed != pt:
+            return None
+        verified = sanitize(marks, pred) if special else {}
+        merged = sanitize({**prior, **verified, 'pt': pt}, pred)
+        if merged != prior:
+            _atomic(path_for(root, snapshot, pred, release, gt=True), _bound(snapshot, pred, release, merged))
+        return merged
+    except (OSError, ValueError, TypeError, LookupError, AttributeError,
+            ArithmeticError, RuntimeError, subprocess.SubprocessError):
+        return None
