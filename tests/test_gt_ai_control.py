@@ -75,9 +75,35 @@ class ControlTests(unittest.TestCase):
         ref = json.loads(ctl.run(self.submit + ['--apply']))
         self.assertEqual(ref, self.read())
         self.assertEqual(ref['grades'], fixture.GRADES)
-        self.assertEqual(ref['config']['prompt_version'], 'gt-blind-p1')
+        self.assertEqual(ref['config']['prompt_version'], 'gt-blind-p2')
         self.reject(self.submit + ['--apply'])
         self.assertEqual(self.read(), ref)
+
+    def test_p1_read_only(self):
+        config = dict(fixture.CONFIG, prompt_version='gt-blind-p1')
+        db = sqlite3.connect(self.db)
+        self.addCleanup(db.close)
+        with db:
+            ctl.C.migrate(db)
+            ctl.C.register_version(db, 'v1', **config)
+        before = self.db.read_bytes()
+        lock = ctl.encode(dict(json.loads(self.lock), **config))
+        case = self.case[:-1] + [ctl.sha(lock)]
+        ref = json.loads(ctl.run(case + ['--read']))
+        self.assertTrue(config.items() <= ref['config'].items())
+        self.reject(self.case + ['--read'])
+        submit = case + self.submit[len(self.case):]
+        self.reject(submit)
+        self.reject(submit + ['--apply'])
+        self.assertEqual(self.db.read_bytes(), before)
+
+    def test_invalid_dl_after_gate(self):
+        for dl in ('A', 'B', '未形成', '不适用', 'C'):
+            result = dict(grades=dict(fixture.GRADES, dl=dl), evidence=fixture.PROOF)
+            with self.subTest(dl=dl), patch.object(ctl.G, 'validate', return_value=result):
+                self.reject(self.submit)
+                self.reject(self.submit + ['--apply'])
+        self.assertEqual(self.db.read_bytes(), self.before)
 
     def test_modes_and_pins(self):
         for args in (self.args + ['--case', '1'], self.case + ['--apply'],

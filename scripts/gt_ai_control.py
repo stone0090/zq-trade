@@ -53,13 +53,16 @@ def exclusions(root):
     return rows
 
 
-def prepare(db, plan, holdout):
+def prepare(db, plan, holdout, *, read_config=None):
     require(plan.keys() == {'version', 'model', 'cases'})
     require(all(isinstance(plan[k], str) and plan[k].strip() for k in ('version', 'model')))
     cases = plan['cases']
     require(isinstance(cases, list) and 1 <= len(cases) <= 10)
-    config = dict(model=plan['model'], prompt_version='gt-blind-p1',
+    config = dict(model=plan['model'], prompt_version='gt-blind-p2',
                   prompt_sha=G._PROMPT_SHA, rules_sha=G._MANIFEST_SHA)
+    if read_config and read_config['prompt_version'] == 'gt-blind-p1':
+        require(plan['model'] == read_config['model'])
+        config = {k: read_config[k] for k in config}
     packets, hashes = [], []
     ids, markets, prefixes = set(), set(), set()
     for case in cases:
@@ -88,9 +91,9 @@ def prepare(db, plan, holdout):
 
 def execute(db, args, plan, holdout):
     db.execute('BEGIN IMMEDIATE' if args.apply else 'BEGIN')
-    lock, packets, config = prepare(db, plan, holdout)
     version = plan['version']
     registered = next((v for v in C.list_versions(db) if v['version'] == version), None)
+    lock, packets, config = prepare(db, plan, holdout, read_config=registered if args.read else None)
     if registered:
         require(config.items() <= registered.items())
     if args.case is None:
@@ -104,6 +107,7 @@ def execute(db, args, plan, holdout):
         return rendered
     require(args.packet_sha == anchors['packet_sha'])
     result = G.validate(raw, args.answer.read_bytes(), **anchors)
+    C.validate_result(result['grades'], result['evidence'], anchors['count'])
     if not args.apply:
         return encode(dict(dry_run=True, **result))
     C.migrate(db)
