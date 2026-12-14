@@ -183,9 +183,17 @@ def blind_packet(conn, stock_id, entry, *, holdout):
         raise ValueError('冻结输入或入口不完整') from exc
 
 
-def _validate_result(grades, evidence, n):
+def validate_result(grades, evidence, n):
     if not isinstance(grades, dict) or grades.keys() != set(DIMS):
         raise ValueError('需要六维评级')
+    if grades['dl'] not in ('S', 'C', '证据不足'):
+        raise ValueError('DL 仅允许 S、C 或证据不足')
+    if grades['dl'] == 'C':
+        if any(grades[k] != '不适用' for k in ('sf', 'ty', 'dn')):
+            raise ValueError('DL=C 时 SF、TY、DN 均须不适用')
+        pair = grades['pt'], grades['lk']
+        if pair != ('不适用', '不适用') and not all(g in ('S', 'A', 'B', 'C', '证据不足') for g in pair):
+            raise ValueError('DL=C 时 PT、LK 须同时有观测或同时不适用')
     for dim, grade in grades.items():
         allowed = ('1st', '2nd', '3rd') if dim == 'sf' else ('S', 'A', 'B', 'C')
         if grade not in (*allowed, '不适用', '未形成', '证据不足'):
@@ -207,7 +215,7 @@ def record_attempt(conn, stock_id, version, entry, *, holdout, grades=None, evid
         raise ValueError('未注册版本')
     blind_packet(conn, stock_id, entry, holdout=holdout)
     if reason is None:
-        _validate_result(grades, evidence, entry['bar_number'])
+        validate_result(grades, evidence, entry['bar_number'])
         result = ('computed', json.dumps(grades), json.dumps(evidence), None)
     elif _text(reason) and grades is None and evidence is None:
         result = ('failed', None, None, reason)
@@ -243,12 +251,15 @@ def read_reference(conn, stock_id, version, entry, *, holdout):
         if status == 'computed':
             try:
                 grades, evidence = json.loads(grades), json.loads(evidence)
-                _validate_result(grades, evidence, entry['bar_number'])
+                validate_result(grades, evidence, entry['bar_number'])
                 item.update(grades=grades, evidence=evidence)
                 if '证据不足' in grades.values():
                     item['status'] = 'missing_evidence'
             except (ValueError, TypeError):
                 item['status'] = 'missing_evidence'
+                if isinstance(grades, dict) and grades.get('dl') in ('A', 'B'):
+                    item.update(grades=grades, evidence=evidence,
+                                reason=f"DL 原等级 {grades['dl']} 非法，该评级不可用")
         result['attempts'].append(item)
         result.update(item)
     return result

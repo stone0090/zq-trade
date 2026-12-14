@@ -206,6 +206,50 @@ class TestAI(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.packet()
 
+    def test_dl_rules(self):
+        self.install()
+        observed = dict(GRADES, dl='C', pt='C', sf='不适用', ty='不适用', dn='不适用')
+        absent = dict(observed, pt='不适用', lk='不适用')
+        invalid = [dict(GRADES, dl=g) for g in ('A', 'B', '未形成', '不适用')]
+        invalid.extend(dict(observed, **{k: GRADES[k]}) for k in ('sf', 'ty', 'dn'))
+        invalid.extend(dict(observed, **{k: '不适用'}) for k in ('pt', 'lk'))
+        for grades in invalid:
+            with self.subTest(grades=grades), self.assertRaises(ValueError):
+                self.write(grades=grades, evidence=PROOF)
+        for i, grades in enumerate((observed, absent, dict(observed, lk='证据不足'), GRADES, dict(GRADES, dl='证据不足'))):
+            version = f'dl-{i}'
+            ai.register_version(self.db, version, **CONFIG)
+            self.write(version, grades=grades, evidence=PROOF)
+            ref = self.read(version)
+            self.assertEqual(ref['grades'], grades)
+            self.assertEqual(ref['status'], 'missing_evidence' if '证据不足' in grades.values() else 'computed')
+
+    def test_old_dl_query_only(self):
+        ai.migrate(self.db)
+        config = dict(CONFIG, prompt_version='gt-blind-p1')
+        for i, dl in enumerate(('A', 'B'), 1):
+            ai.register_version(self.db, dl, **config)
+            self.db.execute("""INSERT INTO gt_ai_attempts VALUES
+                (?,?,?,?,?,?,?,?,'computed',?,?,NULL,'original')""",
+                (i, dl, self.sid, *(self.entry[k] for k in ai._ENTRY),
+                 json.dumps(dict(GRADES, dl=dl)), json.dumps(PROOF)))
+        self.db.commit()
+        self.db.execute('PRAGMA query_only=ON')
+        before = list(self.db.iterdump())
+        for i, dl in enumerate(('A', 'B'), 1):
+            ref = self.read(dl)
+            self.assertEqual(ref['entry'], self.entry)
+            self.assertTrue(config.items() <= ref['config'].items())
+            attempt, = ref['attempts']
+            for item in (ref, attempt):
+                self.assertEqual(item['attempt'], i)
+                self.assertEqual(item['created_at'], 'original')
+                self.assertEqual(item['grades'], dict(GRADES, dl=dl))
+                self.assertEqual(item['evidence'], PROOF)
+                self.assertEqual(item['status'], 'missing_evidence')
+                self.assertRegex(item['reason'], f'DL.*{dl}.*非法.*不可用')
+        self.assertEqual(list(self.db.iterdump()), before)
+
     def test_bad_results(self):
         self.install()
         for proof in ({}, dict(PROOF, reason=' '), dict(PROOF, bar_numbers=[]),
