@@ -13,7 +13,7 @@ from web.database import get_db
 from web.models import LabelUpsert
 from web.services.export import export_csv
 from web.services.gt_annotation_review import (
-    blocked_ai_grades, comparable, complete, saved_system_entry, saved_system_grades,
+    Comparison, EvidencePending, ReviewConflict, blocked_ai_grades, comparable, complete, same_entry, saved_system_entry, saved_system_grades,
 )
 from web.services.gt_query import DIMENSIONS
 from web.services.label_history import fingerprint, payload
@@ -284,13 +284,35 @@ def get_annotation_review(stock_id: str):
 
 @router.post('/stocks/{stock_id}/annotation-review')
 def update_annotation_review(stock_id: str, req: AnnotationReviewUpdate):
-    now = datetime.now().isoformat()
-    with get_db() as conn:
-        conn.execute('BEGIN IMMEDIATE')
+    def checked_context(conn):
         cutoff, label, current = _annotation_review_context(conn, stock_id)
         revision = current['id'] if current else None
         if (req.revision, req.label_etag, req.cutoff) != (revision, fingerprint(label), cutoff):
             raise HTTPException(409, '样本或标注已变化，请刷新后重新核对')
+        return cutoff, label, current
+
+    def check_system(conn=None):
+        try:
+            system = saved_system_grades(stock_id, comparison=comparison, conn=conn)
+        except EvidencePending as exc:
+            raise HTTPException(503, str(exc)) from exc
+        except ReviewConflict as exc:
+            raise HTTPException(409, str(exc)) from exc
+        if not comparable(system) or req.system_grades != system:
+            raise HTTPException(409, '系统评级已变化，请刷新后重新核对')
+        return system
+
+    comparison = None
+    if req.action == 'compare' and req.system_grades is not None and req.human is not None:
+        with get_db() as conn:
+            checked_context(conn)
+        comparison = Comparison(req.system_entry, req.system_grades)
+        check_system()
+
+    now = datetime.now().isoformat()
+    with get_db() as conn:
+        conn.execute('BEGIN IMMEDIATE')
+        cutoff, label, current = checked_context(conn)
         doubtful = current is not None and current['status'] == 'doubtful'
         human_json = current['human_json'] if current and current['status'] != 'resolved' else None
         status, note = req.action, ''
@@ -305,21 +327,21 @@ def update_annotation_review(stock_id: str, req: AnnotationReviewUpdate):
             reason = req.human.reason.strip()
             if not any(grades.values()) and not reason:
                 raise HTTPException(422, '请填写至少一个评级或复核说明')
+            status = 'doubtful'
             human = {**grades, 'reason': reason}
-            if 'system_entry' in req.model_fields_set:
+            if comparison is not None:
+                system = check_system(conn)
+                if grades == system:
+                    status = 'accurate'
+                if comparison.verified_entry is not None:
+                    human['system_entry'] = comparison.verified_entry
+            elif 'system_entry' in req.model_fields_set:
                 system_entry = saved_system_entry(stock_id)
-                if req.system_entry != system_entry:
+                if not same_entry(req.system_entry, system_entry):
                     raise HTTPException(409, '系统评估入口已变化，请刷新后重新核对')
                 if system_entry:
                     human['system_entry'] = system_entry
             human_json = json.dumps(human, ensure_ascii=False)
-            status = 'doubtful'
-            if req.action == 'compare' and req.system_grades is not None:
-                system = saved_system_grades(stock_id)
-                if not comparable(system) or req.system_grades != system:
-                    raise HTTPException(409, '系统评级已变化，请刷新后重新核对')
-                if grades == system:
-                    status = 'accurate'
         elif req.action == 'resolve':
             if not doubtful or not human_json or current['cutoff'] != cutoff:
                 raise HTTPException(409, '请先保存当前冻结时点的人工标注或复核说明')
@@ -354,7 +376,10 @@ def update_annotation_review(stock_id: str, req: AnnotationReviewUpdate):
             INSERT INTO gt_annotation_reviews(stock_id,status,human_json,cutoff,label_updated_at,note,created_at)
             VALUES(?,?,?,?,?,?,?)
         """, (stock_id, status, human_json, cutoff, label['updated_at'] if label else None, note, now))
-        return _annotation_review_response(conn, stock_id, *_annotation_review_context(conn, stock_id))
+        result = _annotation_review_response(conn, stock_id, *_annotation_review_context(conn, stock_id))
+        if comparison and not same_entry(comparison.verified_entry, result['system_entry']):
+            raise HTTPException(409, '系统评估入口已变化，请刷新后重新核对')
+        return result
 
 
 @router.get("/export")
