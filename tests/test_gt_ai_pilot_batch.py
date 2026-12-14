@@ -35,7 +35,7 @@ class PilotTests(unittest.TestCase):
         C.migrate(self.db)
         C.register_version(self.db, 'v1', **config)
         self.db.commit()
-        grades = dict(dl='S', pt='A', lk='B', sf='1st', ty='S', dn='C')
+        grades = dict(dl='C', pt='A', lk='B', sf='不适用', ty='不适用', dn='不适用')
         self.answer = ctl.encode(dict(grades=grades, evidence={
             d: dict(reason='K1收盘高于开盘', facts=[dict(bar=1, field='Close', value=11)])
             for d in grades}))

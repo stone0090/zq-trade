@@ -46,9 +46,10 @@ class ControlTests(unittest.TestCase):
         self.info = json.loads(self.lock)['cases'][0]
         self.case = self.args + ['--case', '1', '--lock-sha', ctl.sha(self.lock)]
         self.answer = root / 'answer.json'
+        self.grades = dict(dl='C', pt='A', lk='B', sf='不适用', ty='不适用', dn='不适用')
         evidence = {dim: dict(reason='K2收盘价', facts=[dict(bar=2, field='Close', value=11)])
-                    for dim in fixture.GRADES}
-        self.answer.write_bytes(ctl.encode(dict(grades=fixture.GRADES, evidence=evidence)))
+                    for dim in self.grades}
+        self.answer.write_bytes(ctl.encode(dict(grades=self.grades, evidence=evidence)))
         self.submit = self.case + ['--answer', str(self.answer), '--packet-sha', self.info['packet_sha']]
 
     def digest(self):
@@ -74,7 +75,7 @@ class ControlTests(unittest.TestCase):
         self.assertEqual(self.db.read_bytes(), self.before)
         ref = json.loads(ctl.run(self.submit + ['--apply']))
         self.assertEqual(ref, self.read())
-        self.assertEqual(ref['grades'], fixture.GRADES)
+        self.assertEqual(ref['grades'], self.grades)
         self.assertEqual(ref['config']['prompt_version'], 'gt-blind-p2')
         self.reject(self.submit + ['--apply'])
         self.assertEqual(self.read(), ref)
@@ -96,6 +97,14 @@ class ControlTests(unittest.TestCase):
         self.reject(submit)
         self.reject(submit + ['--apply'])
         self.assertEqual(self.db.read_bytes(), before)
+
+    def test_short_input_rejects_dl_s(self):
+        answer = json.loads(self.answer.read_bytes())
+        answer['grades'] = fixture.GRADES
+        self.answer.write_bytes(ctl.encode(answer))
+        self.reject(self.submit)
+        self.reject(self.submit + ['--apply'])
+        self.assertEqual(self.db.read_bytes(), self.before)
 
     def test_invalid_dl_after_gate(self):
         for dl in ('A', 'B', '未形成', '不适用', 'C'):
