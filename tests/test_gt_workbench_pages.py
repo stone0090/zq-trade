@@ -16,7 +16,7 @@ from fastapi.testclient import TestClient
 from tests.test_gt_workbench import ACTIVE, FIRST, OLD, SECOND, receipt, seed
 from web import config
 from web.app import app
-from web.services import gt_workbench
+from web.services import gt_ai_labels as ai, gt_holdout, gt_workbench
 
 
 class WorkbenchPages(unittest.TestCase):
@@ -29,6 +29,9 @@ class WorkbenchPages(unittest.TestCase):
         db_patch = patch.object(config, 'DB_PATH', self.db)
         db_patch.start()
         self.addCleanup(db_patch.stop)
+        self.members = [dict(id='excluded', market_sha='0' * 64)]
+        self.membership = self.enterContext(patch.object(gt_holdout, 'membership', return_value=self.members))
+        self.enterContext(patch.object(config, 'CHARTS_DIR', self.db.parent))
         self.client = TestClient(app)
         self.addCleanup(self.client.close)
 
@@ -38,6 +41,104 @@ class WorkbenchPages(unittest.TestCase):
         self.assertNotIn('retryCsvSync', response.text)
         self.assertNotIn('service-status-bar', response.text)
         return response.text
+
+    api = '/api/gt/compare/ai'
+
+    def install_ai(self):
+        entry = gt_workbench.build_workbench(self.db, sample=FIRST)['left']['entry']
+        with closing(sqlite3.connect(self.db)) as conn, conn:
+            conn.execute("CREATE TABLE tags(id, name)")
+            conn.execute("INSERT INTO tags VALUES(1,'训练集')")
+            conn.execute("CREATE TABLE stock_tags(stock_id, tag_id)")
+            conn.execute("INSERT INTO stock_tags VALUES(?,1)", (FIRST,))
+            columns = ','.join(d+'_'+f for d in gt_workbench.DIMS for f in ('grade','note'))
+            conn.execute(f'CREATE TABLE labels(stock_id,{columns},verdict,reason,created_at,updated_at)')
+            conn.execute("INSERT INTO labels(stock_id,pt_grade,reason) VALUES(?,'A','<old>')", (FIRST,))
+            ai.migrate(conn)
+            for version in ('trial', 'other'):
+                ai.register_version(conn, version, model='synthetic', prompt_version='p1',
+                                    prompt_sha='a'*64, rules_sha='b'*64)
+            ai.record_attempt(conn, FIRST, 'trial', entry, holdout=self.members,
+                              grades=dict(pt='C', dl='A', lk='S', sf='1st', ty='A', dn='B'),
+                              evidence=dict(bar_numbers=[1, 20], reason='<proof>'))
+        return entry
+
+    def reference(self, **params):
+        response = self.client.get(self.api, params=dict({'sample': FIRST, 'ai_version': 'trial'}, **params))
+        self.assertEqual(response.status_code, 200)
+        return response.json()
+
+    def test_api_validation_and_unmigrated(self):
+        before = self.db.read_bytes()
+        for args in ({}, dict(sample=FIRST), dict(ai_version='trial'),
+                     dict(sample=' ', ai_version='trial'), dict(sample=FIRST, ai_version=' '),
+                     dict(sample=FIRST, ai_version='trial', release='bad')):
+            self.assertEqual(self.client.get(self.api, params=args).status_code, 422)
+        self.assertEqual(self.client.get(self.api, params=dict(sample='missing', ai_version='x')).status_code, 404)
+        for method in ('POST', 'PUT', 'PATCH', 'DELETE'):
+            self.assertEqual(self.client.request(method, self.api).status_code, 405)
+        result = self.reference()
+        self.assertIsNone(result['legacy']['labels'])
+        self.assertEqual(result['v1']['status'], 'missing_evidence')
+        self.assertEqual(result['v2']['status'], 'missing_evidence')
+        self.assertEqual(before, self.db.read_bytes())
+
+    def test_ai_readonly(self):
+        entry = self.install_ai()
+        before = self.db.read_bytes()
+        default = self.page()
+        self.membership.assert_not_called()
+        self.assertIn('&lt;old&gt;', default)
+        self.assertNotIn('&lt;proof&gt;', default)
+        result = self.reference(release=OLD)
+        self.assertEqual(set(result), set('sample ai_version input_sha cutoff release legacy v1 v2'.split()))
+        self.assertEqual(result['release'], OLD)
+        self.assertEqual(result['input_sha'], entry['input_sha'])
+        self.assertEqual(result['v1']['entry'], entry)
+        self.assertEqual(result['v1']['status'], 'computed')
+        self.assertEqual(result['v2']['status'], 'missing_evidence')
+        self.assertIsNone(result['legacy']['version'])
+        self.assertIsNone(result['legacy']['entry'])
+        self.assertEqual(result['legacy']['labels']['pt_grade'], 'A')
+        self.assertNotIn('"bars"', json.dumps(result))
+        html = self.page(sample=FIRST, ai_version='trial', q='甲', market='cn')
+        for token in ('&lt;proof&gt;', 'K1、K20', 'ai_version=trial', 'a'*64,
+                      'V2 未计算，证据不足，无法判差', 'PT C', '已计算'):
+            self.assertIn(token, html)
+        self.assertNotIn('<proof>', html)
+        self.assertEqual(before, self.db.read_bytes())
+
+    def test_exact_binding(self):
+        entry = self.install_ai()
+        for version in ('other', 'unknown'):
+            self.assertEqual(self.reference(ai_version=version)['v1']['status'], 'not_computed')
+
+        def opposite(*args):
+            return dict(receipt(*args), entry=dict(entry, direction='short'))
+
+        with patch.object(gt_workbench, 'read_v2', opposite):
+            self.assertEqual(self.reference()['v2']['status'], 'not_computed')
+            with closing(sqlite3.connect(self.db)) as conn, conn:
+                ai.record_attempt(conn, FIRST, 'trial', dict(entry, direction='short'),
+                                  holdout=self.members, reason='<timeout>')
+            result = self.reference()
+            self.assertEqual(result['v1']['status'], 'computed')
+            self.assertEqual(result['v2']['status'], 'failed')
+            self.assertIn('&lt;timeout&gt;', self.page(ai_version='trial'))
+        with patch.object(gt_workbench, 'read_v2', receipt):
+            self.assertEqual(self.reference()['v2']['status'], 'computed')
+        with closing(sqlite3.connect(self.db)) as conn, conn:
+            conn.execute("UPDATE gt_current_ratings SET source_sha=?", ('9'*64,))
+        with patch.object(gt_workbench, 'read_v2', receipt):
+            result = self.reference()
+            self.assertEqual(result['v1']['status'], 'missing_evidence')
+            self.assertEqual(result['v2']['status'], 'computed')
+        self.membership.return_value = []
+        with patch.object(gt_workbench, 'read_v2', receipt):
+            self.assertEqual(self.reference()['v2']['status'], 'missing_evidence')
+        self.membership.return_value = [dict(id=FIRST, market_sha=entry['input_sha'])]
+        with patch.object(gt_workbench, 'read_v2', receipt):
+            self.assertEqual(self.reference()['v2']['status'], 'missing_evidence')
 
     def test_stable_entry_points(self):
         root = self.client.get('/', follow_redirects=False)
@@ -119,7 +220,7 @@ class WorkbenchPages(unittest.TestCase):
         with patch.object(gt_workbench, 'read_v2', changed):
             html = self.page()
         self.assertIn('B → A', html)
-        self.assertIn('暂无标注', html)
+        self.assertIn('历史 labels 表缺失', html)
 
     def test_same_grade_different_pt_band(self):
         def changed(*args):

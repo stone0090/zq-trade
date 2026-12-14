@@ -32,3 +32,19 @@
 1. `scripts/test.py` 全部 27 组离线套件通过，含新增服务 9 项、页面 7 项。可单跑 `-m unittest tests.test_gt_workbench tests.test_gt_workbench_pages`。覆盖无效摘要、日线拒绝、派生证据、丢失或损坏的可选判据、版本错配、失败、方向差异、同档不同带、同带不同档、标注隔离和写方法 405。
 2. 用 `seed(conn)` 在空临时 SQLite 创建合成甲、乙，隔离 Uvicorn 仅监听 127.0.0.1:18102，关闭 lifespan。Chrome 158 实测鼠标和方向键联动、筛选 TEST 与美股、切换另一个已存发行、自检两图像素一致、返回对照、切至 V2 再返回、展开摘要。核对 1440、960、390、320 像素宽度无页面横向溢出。交互只发本地 GET，无 API 请求，库文件前后逐字节一致，验收服务已停止。
 3. `openspec validate --all --strict` 通过 9 项。暂缓单独上线，合并接线后再做真实回读与发布验收。
+
+## M1-B2 · C 接线后回读
+
+本节取代上文 C 占位适配说明。合并 C 首版 f01321b6 后直接调用 gt_ai_labels 的只读接口。D 入口仍独立。合成 SQLite 使用 C 的真实建表和追加函数，定向跑 tests.test_gt_workbench 与 tests.test_gt_workbench_pages 共 19 项通过，未发布。
+
+集成后使用 `GET http://127.0.0.1:8000/api/gt/compare/ai?sample=<GT样本ID>&ai_version=<URL编码的已注册版本>` 逐条核对。可选 release 是 64 位小写十六进制的 V1 发行摘要，缺省为活动绑定。相同参数可用于 /compare。JSON 不接受重复或额外参数，缺必填、纯空白或非法 release 为 422，非主库 GT 或未知样本为 404。
+
+| 200 响应字段 | 解释 |
+| --- | --- |
+| sample、ai_version、input_sha、cutoff、release | 样本、指定的 AI 版本、冻结输入 SHA256（缺证为 null）、样本截止、选用的 V1 发行 |
+| legacy | 历史 labels 原值或 labels=null，未知版本和入口保持 null |
+| v1、v2 | C 按对应引擎自动入口查得的独立 AI 参考，均含 source、stock_id、version、status、attempts。不是引擎评级 |
+| v1.entry、v2.entry | 有效时包含 input_sha、entry_sha、bar_number、time、direction。缺少本侧已核实入口时无法取参考 |
+| 各侧 config、attempts | 已注册且入口有效时返回模型、提示版本、提示及规则摘要和配置时间。尝试按追加顺序，最新一次字段同时出现在该侧顶层 |
+
+仅 status=computed 且入口与目标一致才可读取该侧 grades 和 evidence.bar_numbers、evidence.reason 作已计算参考。failed 见 reason，missing_evidence 为资格、行情、入口或结果缺证，not_computed 为无匹配记录或未注册版本。未接 V2 时 v2 缺入口，不借用 v1。只读查询不注册、不建表、不触发标注。上线前由总控核实封存排除清单，并逐例验证真实回读。

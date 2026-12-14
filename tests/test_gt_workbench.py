@@ -158,9 +158,6 @@ class WorkbenchTests(unittest.TestCase):
 
     def test_adapter_isolation(self):
         base = receipt(None, dict(id=FIRST), self.build()['snapshot'])
-        with patch.object(wb, 'read_annotation', return_value=dict(base, version='C')):
-            self.assertEqual(self.build()['annotation']['status'], 'ok')
-            self.assertIsNone(self.build()['first_diff'])
         for key, value in [('stock_id', SECOND), ('input_sha', NEW), ('source_sha', NEW),
                            ('release', ACTIVE), ('release', OLD), ('version', 'V1'),
                            ('entry_sha', NEW), ('direction', 'other'), ('time', 'other')]:
