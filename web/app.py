@@ -23,7 +23,6 @@ if str(_root) not in sys.path:
     sys.path.insert(0, str(_root))
 
 from web import config
-from web.routes import gt_workbench
 from web.routes import shadow_scans, gt_candidates, gt_rule_versions, gt_holdout, gt_evaluation
 from web.database import init_db, get_db, get_connection
 from web.routes import (
@@ -207,7 +206,6 @@ app.include_router(scanner.router)
 app.include_router(shadow_scans.router)
 app.include_router(tags.router)
 app.include_router(stocks.router)
-app.include_router(gt_workbench.router)
 app.include_router(gt_rule_versions.router)
 app.include_router(release_reviews.router)
 app.include_router(holding_research.router)
@@ -230,12 +228,7 @@ app.include_router(dashboard_routes.router)
 @app.get("/v1", response_class=HTMLResponse)
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
-    from core.rating_engine.config import RELEASE_SHA
-
-    return templates.TemplateResponse(
-        request=request, name="scan_universe.html",
-        context={"active_page": "universe", "v1_version": RELEASE_SHA[:12]},
-    )
+    return templates.TemplateResponse(request=request,name='scan_universe.html',context={'active_page':'universe'})
 
 @app.get('/opportunities', response_class=HTMLResponse)
 def opportunity_list(request: Request):

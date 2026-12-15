@@ -49,12 +49,6 @@
     .nav-link { padding: 8px 16px; font-size: 14px; color: #6b7280; border-radius: 6px; transition: all 0.15s; text-decoration: none; }
     .nav-link:hover { color: #1f2937; background: #f3f4f6; }
     .nav-link.active { color: #2563eb; background: #eff6ff; font-weight: 600; }
-    .version-links { display: flex; flex-wrap: wrap; margin-left: auto; max-width: 100%; }
-    .version-links .nav-link { padding: 5px 7px; font-size: 12px; overflow-wrap: anywhere; }
-    @media (max-width: 640px) {
-      #main-nav > div { gap: 4px; padding: 8px; }
-      #main-nav .nav-link { padding: 5px; }
-    }
   </style>
   {% block head %}{% endblock %}
 </head>
@@ -67,23 +61,16 @@
       <a href="/scan" class="nav-link {% if active_page == 'scan' %}active{% endif %}">扫描运行</a>
       <a href="/opportunities" class="nav-link {% if active_page == 'opportunities' %}active{% endif %}">交易提醒</a>
       <a href="/settings" class="nav-link {% if active_page == 'settings' %}active{% endif %}">配置中心</a>
-      <div class="version-links">
-        <a href="/v1" class="nav-link {% if v1_version %}active{% endif %}">V1 稳定版{% if v1_version %} <code>{{ v1_version }}</code>{% endif %}</a>
-        <a href="{{ v2_url or '/v2' }}" class="nav-link {% if active_page == 'v2' %}active{% endif %}">V2 只读预览</a>
-        <a href="{{ compare_url or '/compare' }}" class="nav-link {% if active_page == 'compare' %}active{% endif %}">版本对照</a>
-      </div>
+
     </div>
   </nav>
-  {% if not readonly_workbench %}
   <div id="service-status-bar" class="max-w-7xl mx-auto px-6 mb-3 flex items-center gap-3 text-xs text-gray-500" style="display:none">
     <span id="service-status"></span>
     <button id="csv-retry" class="btn btn-ghost btn-sm" style="display:none" onclick="retryCsvSync()">重试 CSV 同步</button>
   </div>
-  {% endif %}
   <div class="max-w-7xl mx-auto px-6 pb-12">
     {% block content %}{% endblock %}
   </div>
-  {% if not readonly_workbench %}
   <div id="toast-container"></div>
   <script>
     const mainNav=document.getElementById('main-nav');
@@ -190,7 +177,6 @@
     }
   </script>
   {% include 'tag_picker.html' %}
-  {% endif %}
   {% block scripts %}{% endblock %}
 </body>
 </html>

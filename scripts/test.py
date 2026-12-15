@@ -7,21 +7,14 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 SUITES=('test_attention_v5.py','test_gt_evaluation.py','test_workflow_fixes.py','test_foundation.py','test_api.py','test_enhancements.py','test_fresh_db.py','test_migration.py','test_frontend.py','test_scanner.py','test_detail_actions.py','test_gt_input_preparation.py','test_decision_contract.py','test_standard_required_conditions.py','test_release_evidence.py','test_release_review_workflow.py','test_holding_research.py','test_plan_research.py','test_plan_p02.py','test_hk_provider_buckets.py','test_runtime_ops.py','test_gt_rating_basis_registry.py','test_rating_parity.py','test_rating_engine.py','test_gt_doubtful_brief.py',
-        'test_gt_workbench.py','test_gt_workbench_pages.py')
+)
 
 UNITTEST_SUITES = (
     'test_v1_recovery.py',
-    'test_gt_ai_labels.py',
-    'test_rating_v2_structure.py',
+    'test_site_routes.py',
     'test_v1_review_coordinates.py',
     'test_v1_review_evidence.py',
     'test_attention_stale_backoff.py',
-    'test_gt_blind_pilot.py',
-    'test_gt_workbench_structure.py',
-    'test_gt_structure_preview.py',
-    'test_gt_ai_control.py',
-    'test_gt_blind_runner.py',
-    'test_gt_ai_pilot_batch.py',
     'test_gt_annotation_review.py',
 )
 
